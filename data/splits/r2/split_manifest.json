@@ -1,0 +1,171 @@
+{
+  "tool": "dataset_audit.make-split",
+  "generated_at": "2026-10-17T06:25:54Z",
+  "data_kind": "real",
+  "inputs": [
+    {
+      "file": "train_1D.csv",
+      "sha256": "879536c2b7f8fdeacf7d2ddd0b2ffab0f36b40862b7dcec48a4250cf8dea618b",
+      "bytes": 138673714
+    },
+    {
+      "file": "train_2D.csv",
+      "sha256": "167eae9e4872c96be2bcbdddcee0ef37eff249dfe00bf8dce20c4ceb468628bc",
+      "bytes": 137266630
+    },
+    {
+      "file": "train_3D.csv",
+      "sha256": "8954844760b0cd072aeb68ef1390e0c8a19055d900d31b554ab62fe3b25f455b",
+      "bytes": 135236356
+    },
+    {
+      "file": "train_4D.csv",
+      "sha256": "96fccefca0d037aac2ba56f63d547ebbe4c321b0e60941457c508d1e25ff1867",
+      "bytes": 134821612
+    },
+    {
+      "file": "train_5D.csv",
+      "sha256": "8b2bce946f10cd93f4be77469ac84b44f02f799467b717969e0ee350a10b7c85",
+      "bytes": 135413572
+    },
+    {
+      "file": "train_6D.csv",
+      "sha256": "171a3083f1d49bf138cad71ae8b1122bdfb37ad6568f5d4c42321754e3969ee3",
+      "bytes": 132414598
+    },
+    {
+      "file": "train_A.csv",
+      "sha256": "0915826dfeadb32fa6fc5f5a08b1ef90a5ed0e3cc7868452e8158c887e3ccbca",
+      "bytes": 138529626
+    },
+    {
+      "file": "train_B.csv",
+      "sha256": "05ea3b278d4ca6043b9153c83fc62920f68bfd1aa2b424f05f28dfa4f9651c06",
+      "bytes": 140152464
+    },
+    {
+      "file": "train_C.csv",
+      "sha256": "d66c5ade7775dd1596f1d7c1a6e0aa49d32557f5073188ba79e68063f6de69f7",
+      "bytes": 140554668
+    },
+    {
+      "file": "train_D.csv",
+      "sha256": "2ac3b7684be1ead82ea3839243eb7510249e55457f536df910d99619ae0a6d22",
+      "bytes": 140901228
+    }
+  ],
+  "data_hash": "70327fa1a4ba07bcf3534ce8bbc0b18a5e8271a376b88058cdd3899a895221bf",
+  "audit_version": "data_audit.v1",
+  "schema_issues_accepted": [],
+  "split_version": "split.v1",
+  "task": "r2",
+  "seed": 20261017,
+  "fractions": {
+    "train": 0.7,
+    "pilot": 0.1,
+    "calibration": 0.05,
+    "validation": 0.1,
+    "holdout": 0.05
+  },
+  "reserve": null,
+  "unit": "player",
+  "stratify_by_rank": true,
+  "stratum_basis": "玩家最常見等級，平手取官方順序較低者",
+  "duplicate_policy": "同手順跨切分時只保留於優先度最高者：holdout > validation > calibration > pilot > train",
+  "rows_input": 1000000,
+  "rows_assigned": 1000000,
+  "excluded": {
+    "cross_partition_duplicate": 0
+  },
+  "cross_partition_duplicate_groups": 0,
+  "cross_partition_duplicate_short_rows": 0,
+  "short_game_moves": 10,
+  "partitions": {
+    "train": {
+      "rows": 699144,
+      "players": 5606,
+      "rank_counts": {
+        "D": 67984,
+        "C": 71599,
+        "B": 67133,
+        "A": 67876,
+        "1D": 68207,
+        "2D": 67485,
+        "3D": 69435,
+        "4D": 70368,
+        "5D": 73806,
+        "6D": 75251
+      }
+    },
+    "pilot": {
+      "rows": 97667,
+      "players": 799,
+      "rank_counts": {
+        "D": 12016,
+        "C": 10232,
+        "B": 9565,
+        "A": 11019,
+        "1D": 10100,
+        "2D": 8489,
+        "3D": 9585,
+        "4D": 9860,
+        "5D": 7299,
+        "6D": 9502
+      }
+    },
+    "calibration": {
+      "rows": 48680,
+      "players": 399,
+      "rank_counts": {
+        "D": 4626,
+        "C": 4343,
+        "B": 5248,
+        "A": 4925,
+        "1D": 5578,
+        "2D": 5280,
+        "3D": 5278,
+        "4D": 5600,
+        "5D": 4695,
+        "6D": 3107
+      }
+    },
+    "validation": {
+      "rows": 102193,
+      "players": 801,
+      "rank_counts": {
+        "D": 10101,
+        "C": 9425,
+        "B": 13135,
+        "A": 11053,
+        "1D": 11248,
+        "2D": 12159,
+        "3D": 9149,
+        "4D": 9333,
+        "5D": 10006,
+        "6D": 6584
+      }
+    },
+    "holdout": {
+      "rows": 52316,
+      "players": 402,
+      "rank_counts": {
+        "D": 5273,
+        "C": 4401,
+        "B": 4919,
+        "A": 5127,
+        "1D": 4867,
+        "2D": 6587,
+        "3D": 6553,
+        "4D": 4839,
+        "5D": 4194,
+        "6D": 5556
+      }
+    }
+  },
+  "checks": {
+    "player_overlap": 0,
+    "game_overlap": 0
+  },
+  "warnings": [],
+  "split_hash": "0e8a91fc7e479df1f74866d2cfcafa12195525c7bdef4322610bc54d0c4bf63d"
+}

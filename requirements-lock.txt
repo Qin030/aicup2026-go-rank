@@ -1,0 +1,51 @@
+# 由 .venv/bin/python -m pip freeze 產生（2026-10-11，W1-BOOT）。
+# 已實測：torch 2.6.0+cu124、torch.cuda.is_available()=True、RTX 4060 Laptop 8.00 GiB。
+# 與官方教學環境版本相同（官方 README：PyTorch 2.6.0+cu124、CUDA 12.4）。
+# 差異：本機 Python 3.12.3（官方 3.10.12）、driver CUDA 12.8（官方 12.4）。
+# 2026-10-19 加入 lightgbm==4.6.0（R2-01）及其依賴 scipy==1.18.1（CR-20261019-01，W1-D10-02）；其餘版本未變。
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+PyYAML==6.0.3
+Pygments==2.21.0
+contourpy==1.4.0
+cycler==0.12.1
+filelock==3.32.3
+fonttools==4.66.1
+fsspec==2026.7.0
+iniconfig==2.3.1
+kiwisolver==1.5.1
+lightgbm==4.6.0
+matplotlib==3.11.2
+mpmath==1.3.0
+networkx==3.6.1
+numpy==2.5.4
+nvidia-cublas-cu12==12.4.5.8
+nvidia-cuda-cupti-cu12==12.4.127
+nvidia-cuda-nvrtc-cu12==12.4.127
+nvidia-cuda-runtime-cu12==12.4.127
+nvidia-cudnn-cu12==9.1.0.70
+nvidia-cufft-cu12==11.2.1.3
+nvidia-curand-cu12==10.3.5.147
+nvidia-cusolver-cu12==11.6.1.9
+nvidia-cusparse-cu12==12.3.1.170
+nvidia-cusparselt-cu12==0.6.2
+nvidia-nccl-cu12==2.21.5
+nvidia-nvjitlink-cu12==12.4.127
+nvidia-nvtx-cu12==12.4.127
+packaging==26.3
+pandas==3.0.6
+pillow==12.3.0
+pluggy==1.6.0
+pyarrow==26.0.0
+pyparsing==3.3.3
+pytest==9.1.1
+python-dateutil==2.9.0.post0
+scipy==1.18.1
+setuptools==84.0.0
+sgfmill==1.1.1
+six==1.17.0
+sympy==1.13.1
+torch==2.6.0+cu124
+triton==3.2.0
+typing_extensions==4.16.0
+wheel==0.48.0

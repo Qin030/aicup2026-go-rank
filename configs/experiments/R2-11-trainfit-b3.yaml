@@ -1,0 +1,57 @@
+# R2-11/step-53：同 R2-11-trainfit.yaml，Train 抽取表加第 3 批（own3／opponent3：每級第 601 位以後的玩家，ACT-38b575414f9a40ca 路線 A）。
+# 原註：R2-11/step-14：Train 擬合的 J-LR 與集合模型 S（P7＋S 的兩個來源），凍結供 r2_07_final apply 使用。
+# 判定在 R2 activity：ACT-98da24369ed94315（J）、ACT-a220c22347ba4021（S）、ACT-6aa2105169304fdf（組合，唯一候選 P7＋S）。
+# 參數與判定程式（exp/t2/analysis/hsl_train_20261104/judge.py、setmodel_20261104/judge.py，--batches 12）相同。
+# Train 抽取表：H200 以 configs/experiments/R2-11-extract-all.yaml（全部的手）抽 Train 抽樣棋局（每級依種子取第 1～600 位玩家、
+# 每人每種執色最多 20 局；exp/t2/analysis/hsl_train_20261104/extract.py），拉回後比對過 SHA-256。
+
+experiment_id: R2-11
+step: step-53
+
+trainfit:
+  train_hsl:
+    own:
+    - path: exp/t2/analysis/hsl_train_20261104/own/games.parquet
+      sha256: b8bba94864d5a7039c23503c6c49e23f324862ae0fd30440261ebf0ba64a5485
+    - path: exp/t2/analysis/hsl_train_20261104/own2/games.parquet
+      sha256: d0a3be408c3d00ac801fd11adafa4405be9738a09c9987bf948f6e456303566e
+    - path: exp/t2/analysis/hsl_train_20261104/own3/games.parquet
+      sha256: 3112251089a2cd64a72a85307d377933d997d2be14f764fd214289642ef442d8
+    opponent:
+    - path: exp/t2/analysis/hsl_train_20261104/opponent/games.parquet
+      sha256: 8203f6519efc71c4e3d46d97548e547325dcf3354378ffe934809b2e7e684cab
+    - path: exp/t2/analysis/hsl_train_20261104/opponent2/games.parquet
+      sha256: 1f8514f4d0b2397c1b0ab52ca3864ac6530e7cd4081b57b3db8f4862e280254e
+    - path: exp/t2/analysis/hsl_train_20261104/opponent3/games.parquet
+      sha256: 699c88778a6e041db67e3c11d38077ea7057399e83937ae5914b1f4d27d9ec2e
+  hd:
+    input: training_v1.1
+    data_hash: 3739c08105a3d69bb4f111c7394a1958fb0343cf0f6373245b4d2003142279c1
+  profiles: [rank_15k, rank_10k, rank_7k, rank_5k, rank_3k, rank_1k, rank_1d, rank_3d, rank_5d]
+  positions_per_game: 999          # 與 R2-11-extract-all.yaml 相同（全部的手）；Calibration 與目標題目的抽取必須相同
+  num_games: [5, 10, 15, 20]
+  jlr:
+    per_n: 6                       # 每位玩家、每種執色、每個 N 的偽題數
+    seed: 20261104
+    lambdas: [0.00001, 0.0001, 0.001, 0.01]
+    folds: 5
+  set_model:
+    hidden: 128
+    lr: 0.001
+    batch_size: 256
+    max_steps: 20000
+    eval_every: 250
+    patience: 8
+    min_delta: 0.0001
+    val_fraction: 0.2              # 依種子保留的早停玩家比例
+    val_batches: 8
+    val_batch_size: 512
+    val_seed: 1
+    seed: 20261104
+    threads: 4
+
+run:
+  input: training                  # 走子習慣用的棋譜（v1.0；棋步與 v1.1 逐字相同）
+  split_dir: data/splits/r2
+  data_kind: real
+  workers: 4

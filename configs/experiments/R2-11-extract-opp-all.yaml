@@ -1,0 +1,26 @@
+# HumanSL 抽對手方的手（全部的手）：與 configs/experiments/R2-11-extract-all.yaml 只差 target_side。
+
+experiment_id: R2-11
+step: step-01
+
+run:
+  input: training
+  split_dir: data/splits/r2
+  data_kind: real
+  questions_dir: data/splits/r2/questions_pilot
+  profiles: [rank_15k, rank_10k, rank_7k, rank_5k, rank_3k, rank_1k, rank_1d, rank_3d, rank_5d]
+  target_side: opponent            # 抽對手的手；局鍵與取手亂數不變
+  positions_per_game: 999          # 全部的手：取 min(999, 目標玩家手數)
+  seed: 20261028
+  rules: japanese                  # 幽玄：日本規則、貼 6.5（棋譜沒有 KM，固定）
+  komi: 6.5
+  chunk_games: 2000                # 每 2,000 局寫一個分塊（可接續）
+  katago:
+    dir: exp/t2/katago
+    binary: bin/katago
+    model: b18c384nbt-humanv0.bin.gz
+    binary_sha256: 39b50e12004682e1fd49588aa3816f3a85bc59eedfebfc1ba35ebbce8d909774
+    model_sha256: 637746e44f0efe00ad1245a50aa9bbf0716efe364c43965ead97bd6835d84ab5
+    analysis_threads: 64
+    nn_max_batch_size: 256
+    fp16: true

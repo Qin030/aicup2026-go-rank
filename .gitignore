@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+training/
+training_v1.1/
+data/raw/
+*.npz
+*.npy
+*.parquet
+*.pt
+*.pkl
+*.bin.gz
+# 例外：第 5.11 節最終融合的三個輸入檔（測試 800 題的十級機率）
+!exp/t2/analysis/mzse_20261120/deploy_MZOH5h/test_MZOH5h.parquet
+!exp/t2/analysis/mzse_20261120/deploy_MZOH5Dh/test_MZOH5Dh.parquet
+!exp/t2/analysis/cvmerge_20261108/deploy_P16XDXD/test_P16XDXD.parquet

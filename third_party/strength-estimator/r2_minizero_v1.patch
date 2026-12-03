@@ -1,0 +1,516 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0416941..062cbfe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -6,15 +6,25 @@ project(strength)
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED True)
+ 
++# R2 修改（2026-11-21）：CUDA 13 已無 nvToolsExt，torch 2.6 的 cmake 仍引用 → 以 nvtx3（header-only）代替
++find_package(CUDAToolkit QUIET)
++if(NOT TARGET CUDA::nvToolsExt AND TARGET CUDA::nvtx3)
++    add_library(CUDA::nvToolsExt INTERFACE IMPORTED)
++    target_link_libraries(CUDA::nvToolsExt INTERFACE CUDA::nvtx3)
++endif()
+ find_package(Torch REQUIRED)
+ find_package(Boost COMPONENTS system thread iostreams)
+-find_package(ale REQUIRED)
+-find_package(OpenCV REQUIRED)
++# R2 修改（2026-11-21）：ALE／OpenCV 只有 Atari 需要
++if(GAME_TYPE STREQUAL "ATARI")
++    find_package(ale REQUIRED)
++    find_package(OpenCV REQUIRED)
++endif()
+ 
+ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -g -Wall -mpopcnt -O3 -pthread")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D_GLIBCXX_USE_CXX11_ABI=0")   # R2 修改：配合 pip torch 2.6 的舊 C++ ABI（否則 config 與連 torch 的庫符號不一致）
+ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -Wall -Wno-unused-function -O0 -pthread")
+ 
+ # for git info
+diff --git a/minizero/CMakeLists.txt b/minizero/CMakeLists.txt
+index c4cafbe..92003a8 100644
+--- a/minizero/CMakeLists.txt
++++ b/minizero/CMakeLists.txt
+@@ -6,15 +6,25 @@ project(minizero)
+ set(CMAKE_CXX_STANDARD 17)
+ set(CMAKE_CXX_STANDARD_REQUIRED True)
+ 
++# R2 修改（2026-11-21）：CUDA 13 已無 nvToolsExt，torch 2.6 的 cmake 仍引用 → 以 nvtx3（header-only）代替
++find_package(CUDAToolkit QUIET)
++if(NOT TARGET CUDA::nvToolsExt AND TARGET CUDA::nvtx3)
++    add_library(CUDA::nvToolsExt INTERFACE IMPORTED)
++    target_link_libraries(CUDA::nvToolsExt INTERFACE CUDA::nvtx3)
++endif()
+ find_package(Torch REQUIRED)
+ find_package(Boost COMPONENTS system thread iostreams)
+-find_package(ale REQUIRED)
+-find_package(OpenCV REQUIRED)
++# R2 修改（2026-11-21）：ALE／OpenCV 只有 Atari 需要
++if(GAME_TYPE STREQUAL "ATARI")
++    find_package(ale REQUIRED)
++    find_package(OpenCV REQUIRED)
++endif()
+ 
+ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -g -Wall -mpopcnt -O3 -pthread")
++set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D_GLIBCXX_USE_CXX11_ABI=0")   # R2 修改：配合 pip torch 2.6 的舊 C++ ABI（否則 config 與連 torch 的庫符號不一致）
+ set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -Wall -Wno-unused-function -O0 -pthread")
+ 
+ # for git info
+diff --git a/minizero/minizero/config/configuration.cpp b/minizero/minizero/config/configuration.cpp
+index aecef19..c38f1ea 100644
+--- a/minizero/minizero/config/configuration.cpp
++++ b/minizero/minizero/config/configuration.cpp
+@@ -73,6 +73,7 @@ int env_board_size = 0;
+ std::string env_atari_rom_dir = "/opt/atari57/";
+ std::string env_atari_name = "ms_pacman";
+ float env_go_komi = 7.5;
++int env_go_extra_channels = 0;   // R2 修改（2026-11-21）：game_wrapper 附加的整局／貼目／手數層數
+ std::string env_go_ko_rule = "positional";
+ bool env_killallgo_use_seki = false;
+ std::string env_gomoku_rule = "standard";
+@@ -161,6 +162,7 @@ void setConfiguration(ConfigureLoader& cl)
+                     "Environment");
+ #elif GO
+     cl.addParameter("env_go_komi", env_go_komi, "the komi in Go", "Environment");
++    cl.addParameter("env_go_extra_channels", env_go_extra_channels, "R2: extra constant channels appended by strength::calculateFeatures", "Environment");
+     cl.addParameter("env_go_ko_rule", env_go_ko_rule, "the ko rules in Go: positional (only consider stones), situational (consider stones and the turn)", "Environment");
+ #elif HEX
+     cl.addParameter("env_hex_use_swap_rule", env_hex_use_swap_rule, "the swap rule in Hex", "Environment");
+diff --git a/minizero/minizero/config/configuration.h b/minizero/minizero/config/configuration.h
+index 623d4d9..9bd1f57 100644
+--- a/minizero/minizero/config/configuration.h
++++ b/minizero/minizero/config/configuration.h
+@@ -77,6 +77,7 @@ extern int env_board_size;
+ extern std::string env_atari_rom_dir;
+ extern std::string env_atari_name;
+ extern float env_go_komi;
++extern int env_go_extra_channels;
+ extern std::string env_go_ko_rule;
+ extern bool env_killallgo_use_seki;
+ extern std::string env_gomoku_rule;
+diff --git a/minizero/minizero/console/mode_handler.cpp b/minizero/minizero/console/mode_handler.cpp
+index e6f9418..19ddce0 100644
+--- a/minizero/minizero/console/mode_handler.cpp
++++ b/minizero/minizero/console/mode_handler.cpp
+@@ -2,8 +2,10 @@
+ #include "actor_group.h"
+ #include "console.h"
+ #include "git_info.h"
++#if ATARI   // R2 修改：非 Atari 不需要（需 ALE）
+ #include "obs_recover.h"
+ #include "obs_remover.h"
++#endif
+ #include "ostream_redirector.h"
+ #include "random.h"
+ #include "zero_server.h"
+@@ -183,9 +185,11 @@ void ModeHandler::runRemoveObs()
+     std::string obs_file_path;
+     std::cin >> obs_file_path;
+ 
++#if ATARI
+     minizero::env::atari::ObsRemover ob;
+     ob.initialize();
+     ob.run(obs_file_path);
++#endif
+ }
+ 
+ void ModeHandler::runRecoverObs()
+diff --git a/minizero/minizero/environment/CMakeLists.txt b/minizero/minizero/environment/CMakeLists.txt
+index 82d5de4..4d7786f 100644
+--- a/minizero/minizero/environment/CMakeLists.txt
++++ b/minizero/minizero/environment/CMakeLists.txt
+@@ -1,4 +1,7 @@
+ file(GLOB_RECURSE SRCS *.cpp)
++if(NOT GAME_TYPE STREQUAL "ATARI")   # R2 修改：非 Atari 不編 atari（需 ALE／OpenCV）
++    list(FILTER SRCS EXCLUDE REGEX ".*/atari/.*")
++endif()
+ 
+ add_library(environment ${SRCS})
+ target_include_directories(
+@@ -22,6 +25,7 @@ target_link_libraries(
+     environment
+     config
+     utils
+-    ale::ale-lib
+-    ${OpenCV_LIBS}
+ )
++if(GAME_TYPE STREQUAL "ATARI")
++    target_link_libraries(environment ale::ale-lib ${OpenCV_LIBS})
++endif()
+diff --git a/minizero/minizero/environment/go/go.cpp b/minizero/minizero/environment/go/go.cpp
+index 861ba6d..06bd137 100644
+--- a/minizero/minizero/environment/go/go.cpp
++++ b/minizero/minizero/environment/go/go.cpp
+@@ -279,13 +279,15 @@ float GoEnv::getEvalScore(bool is_resign /*= false*/) const
+ 
+ std::vector<float> GoEnv::getFeatures(utils::Rotation rotation /*= utils::Rotation::kRotationNone*/) const
+ {
+-    /* 18 channels:
++    /* 24 channels（R2 修改 2026-11-21：原 18 層＋氣 6 層；整局／貼目／手數層由 strength::calculateFeatures 附加）:
+         0~15. own/opponent position for last 8 turns
+         16. black turn
+         17. white turn
++        18~20. own stones whose block has 1 / 2 / >=3 liberties
++        21~23. opponent stones whose block has 1 / 2 / >=3 liberties
+     */
+     std::vector<float> vFeatures;
+-    for (int channel = 0; channel < 18; ++channel) {
++    for (int channel = 0; channel < 24; ++channel) {
+         for (int pos = 0; pos < board_size_ * board_size_; ++pos) {
+             int rotation_pos = getRotatePosition(pos, utils::reversed_rotation[static_cast<int>(rotation)]);
+             if (channel < 16) {
+@@ -301,6 +303,16 @@ std::vector<float> GoEnv::getFeatures(utils::Rotation rotation /*= utils::Rotati
+                 vFeatures.push_back((turn_ == Player::kPlayer1 ? 1.0f : 0.0f));
+             } else if (channel == 17) {
+                 vFeatures.push_back((turn_ == Player::kPlayer2 ? 1.0f : 0.0f));
++            } else {
++                const GoGrid& grid = grids_[rotation_pos];
++                Player p = (channel < 21 ? turn_ : getNextPlayer(turn_, kGoNumPlayer));
++                int want = (channel - 18) % 3 + 1;
++                float v = 0.0f;
++                if (grid.getPlayer() == p && grid.getBlock()) {
++                    int lib = grid.getBlock()->getNumLiberty();
++                    v = ((want < 3 ? lib == want : lib >= 3) ? 1.0f : 0.0f);
++                }
++                vFeatures.push_back(v);
+             }
+         }
+     }
+diff --git a/minizero/minizero/environment/go/go.h b/minizero/minizero/environment/go/go.h
+index 5a90b31..054da04 100644
+--- a/minizero/minizero/environment/go/go.h
++++ b/minizero/minizero/environment/go/go.h
+@@ -51,7 +51,7 @@ public:
+     float getEvalScore(bool is_resign = false) const override;
+     std::vector<float> getFeatures(utils::Rotation rotation = utils::Rotation::kRotationNone) const override;
+     std::vector<float> getActionFeatures(const GoAction& action, utils::Rotation rotation = utils::Rotation::kRotationNone) const override;
+-    inline int getNumInputChannels() const override { return 18; }
++    inline int getNumInputChannels() const override { return 24 + minizero::config::env_go_extra_channels; }   // R2 修改：18＋氣 6＋附加層
+     inline int getPolicySize() const override { return getBoardSize() * getBoardSize() + 1; }
+     std::string toString() const override;
+     GoBitboard dilateBitboard(const GoBitboard& bitboard) const;
+diff --git a/minizero/minizero/utils/vector_map.h b/minizero/minizero/utils/vector_map.h
+index f521f82..1908ce3 100644
+--- a/minizero/minizero/utils/vector_map.h
++++ b/minizero/minizero/utils/vector_map.h
+@@ -5,6 +5,7 @@
+ #include <deque>
+ #include <utility>
+ #include <vector>
++#include <stdexcept>   // R2 修改：GCC 13 需要
+ 
+ namespace minizero::utils {
+ 
+diff --git a/strength/misc/game_wrapper.cpp b/strength/misc/game_wrapper.cpp
+index f356ca8..3494f4c 100644
+--- a/strength/misc/game_wrapper.cpp
++++ b/strength/misc/game_wrapper.cpp
+@@ -2,6 +2,8 @@
+ #include "sgf_loader.h"
+ #include "st_configuration.h"
+ #include <algorithm>
++#include <sstream>
++#include <stdexcept>
+ #include <string>
+ #include <vector>
+ 
+@@ -34,13 +36,18 @@ EnvironmentLoader loadGame(const std::string& file_content)
+     if (std::stoi(sgf_loader.getTags().at("SZ")) != 19) { return EnvironmentLoader(); }
+ 
+     env_loader.reset();
++    // R2 修改（2026-11-21）：KM／RE／PB／PW 可缺；另讀 TC（目標方顏色 B／W）與 XF（整局常數特徵，逗號分隔）
++    auto tag = [&](const std::string& k, const std::string& d) { auto it = sgf_loader.getTags().find(k); return it == sgf_loader.getTags().end() ? d : it->second; };
+     env_loader.addTag("SZ", sgf_loader.getTags().at("SZ"));
+-    env_loader.addTag("KM", sgf_loader.getTags().at("KM"));
+-    env_loader.addTag("RE", std::to_string(sgf_loader.getTags().at("RE")[0] == 'B' ? 1.0f : -1.0f));
+-    env_loader.addTag("PB", sgf_loader.getTags().at("PB"));
+-    env_loader.addTag("PW", sgf_loader.getTags().at("PW"));
++    env_loader.addTag("KM", tag("KM", "6.5"));
++    std::string re = tag("RE", "B");
++    env_loader.addTag("RE", std::to_string((!re.empty() && re[0] == 'B') ? 1.0f : -1.0f));
++    env_loader.addTag("PB", tag("PB", ""));
++    env_loader.addTag("PW", tag("PW", ""));
+     env_loader.addTag("BR", sgf_loader.getTags().at("BR"));
+     env_loader.addTag("WR", sgf_loader.getTags().at("WR"));
++    env_loader.addTag("TC", tag("TC", ""));
++    env_loader.addTag("XF", tag("XF", ""));
+     for (auto& action_string : sgf_loader.getActions()) { env_loader.addActionPair(Action(action_string.first, std::stoi(sgf_loader.getTags().at("SZ"))), action_string.second); }
+     return env_loader;
+ #else
+@@ -52,12 +59,33 @@ EnvironmentLoader loadGame(const std::string& file_content)
+ 
+ std::vector<float> calculateFeatures(const Environment& env, minizero::utils::Rotation rotation /* = minizero::utils::Rotation::kRotationNone */)
+ {
+-    return env.getFeatures(rotation);
++    std::vector<float> f = env.getFeatures(rotation);
++#if GO
++    f.resize(static_cast<size_t>(env.getNumInputChannels()) * env.getBoardSize() * env.getBoardSize(), 0.0f);   // R2：無整局資訊時附加層補 0
++#endif
++    return f;
+ }
+ 
+ std::vector<float> calculateFeatures(const EnvironmentLoader& env_loader, const int& pos, minizero::utils::Rotation rotation /* = minizero::utils::Rotation::kRotationNone */)
+ {
+-    return env_loader.getFeatures(pos, rotation);
++    std::vector<float> f = env_loader.getFeatures(pos, rotation);
++#if GO
++    // R2 修改（2026-11-21）：附加 config::env_go_extra_channels 個常數層＝貼目（日本規則 KM/7.5）1＋已下手數溫度計 6（≥20,50,100,150,200,250）＋XF 各值
++    const int extra = minizero::config::env_go_extra_channels;
++    if (extra > 0) {
++        const int area = 19 * 19;
++        std::vector<float> v;
++        v.push_back(std::stof(env_loader.getTag("KM")) / 7.5f);
++        const int th[6] = {20, 50, 100, 150, 200, 250};
++        for (int t : th) { v.push_back(pos >= t ? 1.0f : 0.0f); }
++        std::string xf = env_loader.getTag("XF"), tok;
++        std::istringstream iss(xf);
++        while (std::getline(iss, tok, ',')) { if (!tok.empty()) { v.push_back(std::stof(tok)); } }
++        if (static_cast<int>(v.size()) != extra) { throw std::runtime_error("XF 欄數與 env_go_extra_channels 不符：" + std::to_string(v.size()) + " vs " + std::to_string(extra)); }
++        for (float x : v) { f.insert(f.end(), area, x); }
++    }
++#endif
++    return f;
+ }
+ 
+ int getRank(const EnvironmentLoader& env_loader)
+@@ -65,6 +93,7 @@ int getRank(const EnvironmentLoader& env_loader)
+ #if GO
+     std::string rank_str = env_loader.getTag("BR");
+     if (rank_str.empty()) { return 0; }
++    if (rank_str[0] == 'L') { return std::stoi(rank_str.substr(1)); }   // R2 修改：AI CUP 十級 L0（D）～L9（6D）
+     int rank = std::stoi(rank_str);
+     if (rank_str.find_first_of("kK") != std::string::npos) {
+         rank = -rank + 1;
+diff --git a/strength/trainer/CMakeLists.txt b/strength/trainer/CMakeLists.txt
+index f8dce85..8198787 100644
+--- a/strength/trainer/CMakeLists.txt
++++ b/strength/trainer/CMakeLists.txt
+@@ -5,9 +5,11 @@ pybind11_add_module(strength_py ${SRCS})
+ target_link_libraries(
+     strength_py
+     PUBLIC
++    "-Wl,--start-group"   # R2 修改：靜態庫互相依賴（新版 ld 單趟解析）
+     config
+     environment
+     learner
+     utils
+     misc
++    "-Wl,--end-group"
+ )
+\ No newline at end of file
+diff --git a/strength/trainer/pybind.cpp b/strength/trainer/pybind.cpp
+index 527c9af..0972dca 100644
+--- a/strength/trainer/pybind.cpp
++++ b/strength/trainer/pybind.cpp
+@@ -1,5 +1,7 @@
+ #include "st_configuration.h"
+ #include "st_data_loader.h"
++#include "game_wrapper.h"
++#include "rotation.h"
+ #include <iostream>
+ #include <pybind11/numpy.h>
+ #include <pybind11/pybind11.h>
+@@ -75,6 +77,25 @@ PYBIND11_MODULE(strength_py, m)
+     m.def("get_bt_num_position_per_rank", []() { return strength::bt_num_position_per_rank; });
+     m.def("get_bt_use_weight", []() { return strength::bt_use_weight; });
+     m.def("get_training_sgf_dir", []() { return strength::training_sgf_dir; });
++    // R2 修改（2026-11-21）：打分用——一局（SGF 一行，含 TC／XF）目標方每一手落子前的局面特徵 (n, C, 19, 19) 與手序
++    m.def("get_game_features", [](std::string sgf, int rotation) {
++        EnvironmentLoader env_loader = strength::loadGame(sgf);
++        std::string tc = env_loader.getTag("TC");
++        env::Player player = (!tc.empty() && (tc[0] == 'B' || tc[0] == 'b')) ? env::Player::kPlayer1 : env::Player::kPlayer2;
++        std::vector<int> pos;
++        for (size_t j = 0; j < env_loader.getActionPairs().size(); ++j) {
++            if (env_loader.getActionPairs()[j].first.getPlayer() == player) { pos.push_back(static_cast<int>(j)); }
++        }
++        const int C = getEnvInstance().getNumInputChannels();
++        py::array_t<float> arr({static_cast<py::ssize_t>(pos.size()), static_cast<py::ssize_t>(C), static_cast<py::ssize_t>(19), static_cast<py::ssize_t>(19)});
++        float* out = arr.mutable_data();
++        for (size_t i = 0; i < pos.size(); ++i) {
++            std::vector<float> f = strength::calculateFeatures(env_loader, pos[i], static_cast<utils::Rotation>(rotation));
++            if (static_cast<int>(f.size()) != C * 361) { throw std::runtime_error("特徵長度不符"); }
++            std::copy(f.begin(), f.end(), out + i * C * 361);
++        }
++        return py::make_tuple(arr, pos);
++    });
+ 
+     py::class_<StDataLoader>(m, "StDataLoader")
+         .def(py::init<std::string>())
+@@ -82,19 +103,20 @@ PYBIND11_MODULE(strength_py, m)
+         .def("load_data_from_file", &StDataLoader::loadDataFromFile, py::call_guard<py::gil_scoped_release>())
+         .def(
+             "sample_data", [](StDataLoader& data_loader, py::array_t<float>& features, py::array_t<float>& policy, py::array_t<float>& value) {
+-                data_loader.getSharedData()->getDataPtr()->features_ = static_cast<float*>(features.request().ptr);
+-                data_loader.getSharedData()->getDataPtr()->policy_ = static_cast<float*>(policy.request().ptr);
+-                data_loader.getSharedData()->getDataPtr()->value_ = static_cast<float*>(value.request().ptr);
++                // R2 修改：先在持有 GIL 時取指標（numpy 2 的 buffer request 需要 GIL），再釋放 GIL 取樣
++                data_loader.getSharedData()->getDataPtr()->features_ = features.mutable_data();
++                data_loader.getSharedData()->getDataPtr()->policy_ = policy.mutable_data();
++                data_loader.getSharedData()->getDataPtr()->value_ = value.mutable_data();
++                py::gil_scoped_release release;
+                 data_loader.sampleData();
+-            },
+-            py::call_guard<py::gil_scoped_release>())
++            })
+         .def(
+             "sample_data", [](StDataLoader& data_loader, py::array_t<float>& features, py::array_t<float>& policy, py::array_t<float>& value, py::array_t<float>& rank) {
+-                data_loader.getSharedData()->getDataPtr()->features_ = static_cast<float*>(features.request().ptr);
+-                data_loader.getSharedData()->getDataPtr()->policy_ = static_cast<float*>(policy.request().ptr);
+-                data_loader.getSharedData()->getDataPtr()->value_ = static_cast<float*>(value.request().ptr);
+-                data_loader.getSharedData()->getDataPtr()->rank_ = static_cast<float*>(rank.request().ptr);
++                data_loader.getSharedData()->getDataPtr()->features_ = features.mutable_data();
++                data_loader.getSharedData()->getDataPtr()->policy_ = policy.mutable_data();
++                data_loader.getSharedData()->getDataPtr()->value_ = value.mutable_data();
++                data_loader.getSharedData()->getDataPtr()->rank_ = rank.mutable_data();
++                py::gil_scoped_release release;
+                 data_loader.sampleData();
+-            },
+-            py::call_guard<py::gil_scoped_release>());
++            });
+ }
+diff --git a/strength/trainer/st_data_loader.cpp b/strength/trainer/st_data_loader.cpp
+index 3b73287..97114ea 100644
+--- a/strength/trainer/st_data_loader.cpp
++++ b/strength/trainer/st_data_loader.cpp
+@@ -214,13 +214,15 @@ void StDataLoader::allocateBTGamePositions()
+                 int env_id = Random::randInt() % getSharedData()->env_loaders_map_[rank].size();
+                 const EnvironmentLoader& env_loader = getSharedData()->env_loaders_map_[rank][env_id];
+                 env::Player player = (Random::randInt() % 2 == 0 ? env::Player::kPlayer1 : env::Player::kPlayer2);
++                const std::string tc = env_loader.getTag("TC");   // R2 修改：只取目標方（AI CUP 只知道目標方等級）
++                if (!tc.empty()) { player = (tc[0] == 'B' || tc[0] == 'b') ? env::Player::kPlayer1 : env::Player::kPlayer2; }
+                 std::vector<int> positions;
+                 for (size_t j = 0; j < env_loader.getActionPairs().size(); ++j) {
+                     if (env_loader.getActionPairs()[j].first.getPlayer() == player) { positions.emplace_back(j); }
+                 }
+                 std::random_shuffle(positions.begin(), positions.end());
+                 for (int j = 0; j < strength::bt_num_position_per_rank; ++j) {
+-                    getSharedData()->bt_game_positions_.emplace_back(GamePosition(rank, env_id, positions[j]));
++                    getSharedData()->bt_game_positions_.emplace_back(GamePosition(rank, env_id, positions[j % positions.size()]));   // R2 修改：手數不足時重複
+                 }
+             } else {
+                 for (int j = 0; j < strength::bt_num_position_per_rank; ++j) {
+diff --git a/strength/trainer/train.py b/strength/trainer/train.py
+index 224f50b..8473d95 100755
+--- a/strength/trainer/train.py
++++ b/strength/trainer/train.py
+@@ -96,8 +96,17 @@ class Model:
+                                    weight_decay=py.get_weight_decay())
+         step_sizes = [100000, 150000, 200000, 250000, 300000, 350000, 400000, 450000]
+         self.scheduler = optim.lr_scheduler.MultiStepLR(self.optimizer, milestones=step_sizes, gamma=0.5)
++        self.decoder = None
++        if SR_MODE:                                                                     # R2：評分規則判級層（另一組參數，Adam 1e-2）
++            self.decoder = SRDecoder(py.get_nn_rank_size()).to(self.device); self.dec_optimizer = optim.Adam(self.decoder.parameters(), lr=1e-2)
+ 
+-        if model_file:
++        if model_file and SR_MODE:                                                       # R2：由既有 checkpoint 接續微調（不載入舊優化器狀態，改用設定檔 lr）
++            snapshot = torch.load(f"{training_dir}/model/{model_file}", map_location=torch.device('cpu'))
++            self.training_step = snapshot['training_step']
++            self.network.load_state_dict(snapshot['network'])
++            if 'sr_decoder' in snapshot:
++                self.decoder.load_state_dict(snapshot['sr_decoder'])
++        elif model_file:
+             snapshot = torch.load(f"{training_dir}/model/{model_file}", map_location=torch.device('cpu'))
+             self.training_step = snapshot['training_step']
+             self.network.load_state_dict(snapshot['network'])
+@@ -113,10 +122,50 @@ class Model:
+                     'network': self.network.module.state_dict(),
+                     'optimizer': self.optimizer.state_dict(),
+                     'scheduler': self.scheduler.state_dict()}
++        if self.decoder is not None:
++            snapshot['sr_decoder'] = self.decoder.state_dict()
+         torch.save(snapshot, f"{training_dir}/model/weight_iter_{self.training_step}.pkl")
+         torch.jit.script(self.network.module).save(f"{training_dir}/model/weight_iter_{self.training_step}.pt")
+ 
+ 
++# R2 修改：評分規則損失。
++# 環境變數 R2_SR_MODE＝sr（官方分數表 K：猜中 1、差一級 e^-1、其餘 0）或 srp（K − 0.5×max(0,|k−y|−1)，答錯懲罰）；未設＝原官方行為。
++# 判級層：每級一個平均 mu_k ＋共同 log σ（高斯），把每組（同一局 7 個局面）平均分數換成十級機率；損失＝CE＋(1 − Σ_k p_k K[y,k])，權重 R2_SR_LAMBDA（預設 1），與原排序／policy／value 損失相加。
++SR_MODE = os.environ.get("R2_SR_MODE", "")
++SR_LAMBDA = float(os.environ.get("R2_SR_LAMBDA", "1"))
++
++
++class SRDecoder(nn.Module):
++    def __init__(self, n):
++        super().__init__()
++        self.mu = nn.Parameter(torch.linspace(-1.0, 1.0, n))
++        self.logsig = nn.Parameter(torch.zeros(1))
++
++    def forward(self, s):
++        return -0.5 * ((s[..., None] - self.mu) / self.logsig.exp()) ** 2
++
++
++def sr_table(n, mode, device):
++    d = torch.abs(torch.arange(n)[:, None] - torch.arange(n)[None]).float()
++    k = torch.where(d == 0, torch.ones_like(d), torch.where(d == 1, torch.full_like(d, float(np.exp(-1))), torch.zeros_like(d)))
++    if mode == "srp":
++        k = k - 0.5 * torch.clamp(d - 1, min=0)
++    return k.to(device)
++
++
++def bt_average_score(network_output):
++    sr = network_output["score"].view(py.get_bt_num_batch_size(), py.get_bt_num_rank_per_batch(), py.get_bt_num_position_per_rank())
++    return sr.mean(dim=2)
++
++
++def calculate_sr_loss(decoder, avg, table):
++    lp = nn.functional.log_softmax(decoder(avg), dim=-1)                               # (組, 級欄, 10)
++    tgt = torch.arange(avg.shape[1], device=avg.device)[None].expand(avg.shape[0], -1)  # 每組內第 c 欄＝第 c 級（10 級全取、由弱到強排序）
++    ce = -lp.gather(-1, tgt[..., None]).mean()
++    es = (lp.exp() * table[tgt]).sum(-1)
++    return ce + (1 - es).mean(), es.mean().item()
++
++
+ def calculate_bt_loss(network_output, label_rank):
+     score_reshape = network_output["score"].view(py.get_bt_num_batch_size(), py.get_bt_num_rank_per_batch(), py.get_bt_num_position_per_rank())
+     if py.get_bt_use_weight():
+@@ -159,6 +208,15 @@ def train(model, training_dir, data_loader):
+ 
+     eprint("start training ...")
+     training_info = {}
++    if SR_MODE and py.get_nn_type_name() == "bt":                                        # R2：判級層以目前模型的分數初始化（各級平均、殘差標準差）
++        table = sr_table(py.get_nn_rank_size(), SR_MODE, model.device); acc = []
++        with torch.no_grad():
++            for _ in range(20):
++                f_, _, _, _ = data_loader.sample_data(model.device)
++                with torch.autocast("cuda", dtype=torch.bfloat16):
++                    acc.append(bt_average_score({k: v.float() for k, v in model.network(f_).items()}))
++            a = torch.cat(acc); mu0 = a.mean(0); model.decoder.mu.data.copy_(mu0); model.decoder.logsig.data.fill_(float(torch.log((a - mu0).std() + 1e-6)))
++        eprint(f"R2 評分規則模式 {SR_MODE}，λ={SR_LAMBDA}，判級層初始 mu={[round(v, 3) for v in mu0.tolist()]}")
+     for i in range(1, py.get_training_step() + 1):
+         model.optimizer.zero_grad()
+ 
+@@ -189,11 +247,18 @@ def train(model, training_dir, data_loader):
+             add_training_info(training_info, 'accuracy_rank', calculate_accuracy(network_output["rank_logit"], label_rank, py.get_batch_size()))
+         elif py.get_nn_type_name() == "bt":
+             features, label_policy, label_value, label_rank = data_loader.sample_data(model.device)
+-            network_output = model.network(features)
++            with torch.autocast("cuda", dtype=torch.bfloat16):   # R2 修改（2026-11-21）：bf16 混合精度（GPU 與其他工作共用，FP32 批次 2,240 記憶體不足）
++                network_output = model.network(features)
++            network_output = {k: v.float() for k, v in network_output.items()}
+             loss_policy = -(label_policy * nn.functional.log_softmax(network_output["policy_logit"], dim=1)).sum() / network_output["policy_logit"].shape[0]
+             loss_value = torch.nn.functional.mse_loss(network_output["value"], label_value)
+             loss_bt, accuracy_bt = calculate_bt_loss(network_output, label_rank)
+             loss = loss_policy + loss_value + loss_bt
++            if SR_MODE:
++                loss_sr, es_sr = calculate_sr_loss(model.decoder, bt_average_score(network_output), table)
++                loss = loss + SR_LAMBDA * loss_sr
++                add_training_info(training_info, 'loss_sr', loss_sr.item()); add_training_info(training_info, 'expected_official_score', es_sr)
++                model.dec_optimizer.zero_grad()
+ 
+             # record training info
+             add_training_info(training_info, 'loss_policy', loss_policy.item())
+@@ -204,6 +269,8 @@ def train(model, training_dir, data_loader):
+ 
+         loss.backward()
+         model.optimizer.step()
++        if SR_MODE:
++            model.dec_optimizer.step()
+         model.scheduler.step()
+ 
+         model.training_step += 1

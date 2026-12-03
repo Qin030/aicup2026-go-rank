@@ -1,0 +1,179 @@
+# R2-07/step-34：P7S＝R2-00＋9 SE＋J-LR＋集合模型 S——三條管線 E01、P7S、P6，其餘與 configs/experiments/R2-07-final-p6.yaml 相同。
+# 判定在 R2 activity：ACT-98da24369ed94315（J）、ACT-a220c22347ba4021（S）、ACT-6aa2105169304fdf（組合，唯一候選 P7＋S，Calibration CV 0.7494）。
+# 兩個 Train 擬合來源凍結在 exp/t2/runs/RUN-R2-11-trainfit-20261104（configs/experiments/R2-11-trainfit.yaml，commit 1829501）。
+# 題目須帶 HD（官方 v1.1 格式），目標題目的 HumanSL 抽取須是全部的手（R2-11-extract-all.yaml、R2-11-extract-opp-all.yaml）。
+
+experiment_id: R2-07
+step: step-34
+final:
+  note: R2-07/step-34：Holdout與測試集用。P7S＝R2-00＋9 SE＋J-LR＋集合模型 S（Train 擬合，R2-11/step-14）；擬合只用
+    Calibration 與 Train。
+  se_models:
+    p8_1:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s1
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s1
+      model_sha256: 92c67b68e5e99a95f34e39b6c4978163681dae8ee936c4ebb48d6ab9ce1bb023
+      tta: 1
+    t8_1:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-s1
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s1
+      model_sha256: 92c67b68e5e99a95f34e39b6c4978163681dae8ee936c4ebb48d6ab9ce1bb023
+      tta: 8
+    p8_2:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s2
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s2
+      model_sha256: 2dd4d27fa64c4659adca3b149d32248b33403fbae26abfc3847d07f5df804d40
+      tta: 1
+    t8_2:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-s2
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s2
+      model_sha256: 2dd4d27fa64c4659adca3b149d32248b33403fbae26abfc3847d07f5df804d40
+      tta: 8
+    p8_3:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s3
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s3
+      model_sha256: bebdc89b4f879bcf8a70d6ae2a0764591b614488e33d5cb2f8c6c0aac3610ed0
+      tta: 1
+    t8_3:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-s3
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s3
+      model_sha256: bebdc89b4f879bcf8a70d6ae2a0764591b614488e33d5cb2f8c6c0aac3610ed0
+      tta: 8
+    p8_4:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s4
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s4
+      model_sha256: 05186b5e129abbee368f7fb12e8e1edf883d0ffaca669456280550c088c9e79d
+      tta: 1
+    t8_4:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-s4
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s4
+      model_sha256: 05186b5e129abbee368f7fb12e8e1edf883d0ffaca669456280550c088c9e79d
+      tta: 8
+    p8_5:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s5
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s5
+      model_sha256: b8acfe46729a5b7b17987f28b2b0fa745145daf866a9dbc4b01181c3849b5ec3
+      tta: 1
+    t8_5:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-s5
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-s5
+      model_sha256: b8acfe46729a5b7b17987f28b2b0fa745145daf866a9dbc4b01181c3849b5ec3
+      tta: 8
+    t32_1:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-g32-s1
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-g32-s1
+      model_sha256: ddcb71ade76142950ba483b68790029565266294f3b8bc00973ad27efde2c530
+      tta: 8
+    t32_2:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-20x256-g32-s2
+      model_run: exp/t2/runs/RUN-R2-04-long-20x256-g32-s2
+      model_sha256: 4c002939c96cf565568d3f2043dd2675f86d34c8f273576f4a6422bd0de957ec
+      tta: 8
+    t240_1:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-avg240-s1
+      model_run: exp/t2/runs/RUN-R2-04-avg240-s1
+      model_sha256: 3b442cf9042cc6a56a1bc074698281cddb8189c4cebaebc49df70fcae5efc37c
+      tta: 8
+    t240_2:
+      decode_run: exp/t2/runs/RUN-R2-04-decode-tta-avg240-s2
+      model_run: exp/t2/runs/RUN-R2-04-avg240-s2
+      model_sha256: cc83c324998a5ab90f0fc12f65cac86033c70553cef83dc6c648cb5c00f108f5
+      tta: 8
+  r2_00_seeds:
+  - run: exp/t2/runs/RUN-R2-00-h200-s1
+    last: 2d7ed52c28c70dee02ebc67a3b0850957fb05ff09a46184e92414515a308903a
+  - run: exp/t2/runs/RUN-R2-00-h200-s2
+    last: e5f542c085244135d0d533c6fc64a78f5233f657741195d8aaadd857dde4d13a
+  - run: exp/t2/runs/RUN-R2-00-h200-s3
+    last: 46d5c62767f4cb3de4fea3e869a73ac2849ff0570b37649647fb250d61ed700d
+  - run: exp/t2/runs/RUN-R2-00-h200-s4
+    last: 22b9abfbe8bb72de902e151ba3681982312b216660f4b16d010761567dcb7349
+  - run: exp/t2/runs/RUN-R2-00-h200-s5
+    last: 987e0d8a323d07a3ae367be999d7b6215296435c749b53e35b132e5262e5309b
+  hsl:
+    calibration:
+      run: exp/t2/runs/RUN-R2-11-hslall-calibration
+      games_sha256: d0b4836dc5ab61f3fc2a4ebaf861e6972aa89d35f04fc4b6da1b91e66a946e76
+    pseudo_questions:
+      num_games:
+      - 5
+      - 10
+      - 15
+      - 20
+      per_n: 3
+      seed: 20261028
+    lr:
+      lambdas:
+      - 1.0e-05
+      - 0.0001
+      - 0.001
+      - 0.01
+      folds: 5
+  hsl_opponent:
+    calibration:
+      run: exp/t2/runs/RUN-R2-11-hslopp-all-calibration
+      games_sha256: 5d1671968edca6725fa4bc6370e6c3fce9d96d3f4ad10b3e8b9a547b01630f3c
+    hd:
+      input: training_v1.1
+      data_hash: 3739c08105a3d69bb4f111c7394a1958fb0343cf0f6373245b4d2003142279c1
+  trainfit:
+    run: exp/t2/runs/RUN-R2-11-trainfit-20261104
+    manifest_sha256: 864d079b45a33d4288d6d9cbaaa2423ca06283823f134adedd39c7af51745d0b
+  pipelines:
+    E01:
+      se: []
+      r2_00: true
+      hsl: false
+    P7S:
+      se:
+      - t8_1
+      - t8_2
+      - t8_3
+      - t8_4
+      - t8_5
+      - t32_1
+      - t32_2
+      - t240_1
+      - t240_2
+      r2_00: true
+      hsl: false
+      j_lr: true
+      set_model: true
+    P6:
+      se:
+      - t8_1
+      - t8_2
+      - t8_3
+      - t8_4
+      - t8_5
+      - t32_1
+      - t32_2
+      - t240_1
+      - t240_2
+      r2_00: true
+      hsl: true
+      hsl_opponent: true
+      hd: true
+  control: E01
+  data:
+    fit_partition: calibration
+    selection_partition: pilot
+    split_dir: data/splits/r2
+    questions_dir: data/splits/r2/questions_pilot
+    calibration_questions_dir: data/splits/r2/questions_calibration
+    class_balanced_fit: true
+  gauss:
+    min_questions_per_cell: 2
+  metric_version: local.v1.tutorial_verified.2026-10-11
+  decision:
+    method: 依事前登錄 ACT-6aa2105169304fdf：P7S 是唯一候選（Calibration CV 0.7494，較 P6 +0.0210）。
+      Holdout 開封一次後，在同一批 Holdout 題目比較 P7S 與 P6，P7S 平均分數高於 P6 才把最終上傳換成 P7S，否則維持 P6；測試集不計分。
+    n_boot: 2000
+    bootstrap_seed: 20261110
+    confidence: 0.95
+    holm_alpha: 0.05
+    non_inferiority_delta: 0.01
+run:
+  input: training
+  data_kind: real
+  workers: 15
