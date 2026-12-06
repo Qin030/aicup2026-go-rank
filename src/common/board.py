@@ -1,4 +1,4 @@
-"""盤面重建與合法性（PROJECT_PLAN.md §3.2）。R1、R2、Joint 共用唯一一份。
+"""盤面重建與合法性。R1、R2、Joint 共用唯一一份。
 
 陣列方向：``board[y][x]``，SGF 原生（y 由上至下），黑 = 1、白 = -1、空 = 0。
 
@@ -20,10 +20,8 @@ import numpy as np
 
 from .sgf_parser import BOARD_SIZE, Color, Game, Point
 
-BLACK, WHITE, EMPTY = 1, -1, 0
-_STONE = {"b": BLACK, "w": WHITE}
 # 內部用 bytearray（每格一個 byte）：白 = 255，以 int8 讀出就是 -1。逐格 numpy 純量索引在 Python 迴圈裡很慢，
-# 改寫後重建約快數倍，盤面演進與改寫前逐手一致（tests/smoke/board_reference.py）。
+# 使用 bytearray 可減少逐格存取的成本。
 _CELL = {"b": 1, "w": 255}
 _OTHER = {"b": "w", "w": "b"}
 _NEIGHBORS: dict[int, tuple[tuple[int, ...], ...]] = {}
@@ -147,20 +145,3 @@ def replay(game: Game, apply_setup: bool = True) -> ReplayResult:
         snaps.append(bytes(board._cells))
     arr = np.frombuffer(bytearray(b"".join(snaps)), dtype=np.int8).reshape(len(snaps), game.size, game.size)
     return ReplayResult(states=list(arr), anomalies=anomalies, captures=captures)
-
-
-def to_official_r2_plane(grid: np.ndarray) -> np.ndarray:
-    """官方 R2（``SGFParseRankPrediction._prepare_board``）的方向：``[col, row_from_bottom]``。
-
-    官方以 ``board_np[y, x] = board.get(x, y)`` 填值，等同對 sgfmill 方向做一次轉置。
-    只在需要與官方 Baseline 逐格一致時使用；**不可據此「修正」官方方向**。
-    """
-    return np.ascontiguousarray(np.flipud(grid).T)
-
-
-def to_official_r1_plane(grid: np.ndarray) -> np.ndarray:
-    """官方 R1（``SGFParsePlayerIdentification.extract_features``）的方向：``[row_from_bottom, col]``。
-
-    與 R2 **不同**：R1 直接用 sgfmill 的 (row, col)，沒有轉置。
-    """
-    return np.ascontiguousarray(np.flipud(grid))

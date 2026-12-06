@@ -1,4 +1,4 @@
-"""R2-11/step-238 合併候選的正式 token 與測試前置檢查（筆電 GPU）。
+"""組裝訓練與評估端檢索 token，並比較檢索相似度分布（筆電 GPU）。
 OO＝Ens3 對手方嵌入、庫 Train＋Pilot 全部局對手方；TT＝E 目標方嵌入、庫 Train 全部局目標方。Train 查詢排除本人；評估／測試不需排除（玩家不在庫）。
 輸出：train_tokens_se_ooc.npz（53＋OO 12＋TT 12＝77；只含 Train，可上 H200）、eval_tokens_se_ooc.npz（只留筆電）、
 不含 TT 的 train_tokens_se_ooep.npz／eval_tokens_se_ooep.npz（65 維）、ooc_presence.json。"""

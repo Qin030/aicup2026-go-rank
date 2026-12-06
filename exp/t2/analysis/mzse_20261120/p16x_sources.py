@@ -1,9 +1,9 @@
-"""P16X（ACT-ce0417f7ba514826、ACT-3a43a7ac1f374a8c）：D1r 與 A 兩個來源以擴大資料重擬（筆電；評估端只用評估 token，不需答案）。
+"""P16X：D1r 與 A 兩個來源以擴大資料重擬（筆電；評估端只用評估 token，不需答案）。
 D1r：每局 29 欄（token 第 0～28 欄＝對手檢索 22＋讓子×執色 6＋log 手數）→ 多類 LR（類別等權、L2，λ 以玩家分組 5 折、rng 20261111，同 pid_20261110/d1r.py）；題目＝各局 log 機率平均再 log-softmax。
 A：同 oppjoint_20261112/a_joint.py 的 Joint（use_ret）：lph＝單局 HumanSL LR（hlr.npz）套到對手 9 profile＋log 手數、lpr＝log 檢索分布（第 0～9 欄）、top1（第 10 欄）、d＝d_raw（第 49 欄）標準化；題目同法（ok 遮罩、全無則用全部局）。
 子指令：fit --train <npz：X(列×≥50)、y、player> [--d1r-only]（擴大資料重擬 → item_D1r_X.npz〔、item_A_X.npz〕；最終流程由 p16xl2.py fit 以 --d1r-only 執行）。
 用法（repo 根目錄）：python exp/t2/analysis/mzse_20261120/p16x_sources.py fit --train <xtok50 檔> [--d1r-only]"""
-import importlib.util, json, sys
+import importlib.util, sys
 from pathlib import Path
 import numpy as np, torch
 from scipy.special import logsumexp
@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path.cwd()))
 A_ = Path("exp/t2/analysis"); D = A_ / "mzse_20261120"
 _s = importlib.util.spec_from_file_location("aj", A_ / "oppjoint_20261112/a_joint.py"); AJ = importlib.util.module_from_spec(_s); _s.loader.exec_module(AJ)
 ZE = np.load(A_ / "oo_20261116/eval_tokens_se_ooep_ALL.npz", allow_pickle=True); H = np.load(D / "hlr.npz")
-ev = lambda lp: (np.exp(lp) * np.arange(10)).sum(1)
 lph_of = lambda Xo: AJ.lr_logp(np.c_[Xo[:, 38:47], Xo[:, 48]], (H["W"], H["b"]), H["mu"], H["sd"])   # 對手 9 profile＋log n_opp → 單局 HumanSL LR
 
 
@@ -62,7 +61,7 @@ def fit():
     z = np.load(sys.argv[sys.argv.index("--train") + 1]); X, y, grp = z["X"].astype(np.float64), z["y"].astype(np.int64), z["player"]
     Wb, mu, sd, lam, cv = d1r_fit(X[:, :29], y, grp); l, lt = d1r_items(Wb, mu, sd)
     np.savez_compressed(D / "item_D1r_X.npz", l=l, l_test=lt, W=Wb[0], b=Wb[1], mu=mu, sd=sd, lam=lam); print("D1r 擴大", {"rows": len(y), "lam": lam, "cv": cv}, flush=True)
-    if "--d1r-only" in sys.argv:                                                     # P16X-lite：只需 D1r
+    if "--d1r-only" in sys.argv:                                                     # --d1r-only 模式只擬合 D1r。
         return
     m, pg = a_fit(X, y); la, lta = items(pg); np.savez_compressed(D / "item_A_X.npz", l=la, l_test=lta)
     print("A 擴大", {k: round(float(getattr(m, k)), 4) for k in ("a", "b0", "b1", "beta")}, flush=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 官方 MiniZero（改特徵）訓練＋dev 選 checkpoint＋打分（ACT-27d2894368614a80）。用法：bash mzo_train.sh A|B
+# 官方 MiniZero（改特徵）訓練＋dev 選 checkpoint＋打分。用法：bash mzo_train.sh A|B
 H=$1; SE=/root/sebuild/se; TD=/mnt/aicup/mzo/train_$H; S=/mnt/aicup/repo/exp/t2/analysis/mzse_20261120/score_mzo.py
 source /mnt/aicup/env.sh >/dev/null 2>&1; export PYTHONPATH=$SE OMP_NUM_THREADS=4; cd $SE
 mkdir -p $TD/model; cp $SE/cfg/r2_go_$H.cfg $TD/

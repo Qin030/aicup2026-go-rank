@@ -1,9 +1,9 @@
-"""評估集與測試題的 HumanSL 輸入表 b3_20261108/tables.npz（分支二 token 的來源；oppset_20261114/export_tokens.py、oppjoint_20261112/a_joint.py 讀）。
+"""評估集與測試題的 HumanSL 輸入表 b3_20261108/tables.npz（分支二 token 的來源；由 oppset_20261114/export_tokens.py 讀取）。
 三個分區：c＝Calibration 切分的全部棋局（局序＝evalset.py build 寫出的 Calibration 局表）、v＝Validation 4,000 題、t＝官方測試 800 題。
 每盤：HumanSL 自己／對手兩方 9 種段位設定的平均 log 機率與手數（own_*、nown_*、opp_*、nopp_*）、HD、目標方是否執白、走子習慣
 （r2_11_trainfit.movehabit_matrix）；每題：所含棋局的索引（g_*）。
-輸入：第 5.1 節的切分、題目與測試題（exp/t2/test_20261104/q）；evalset.py build 的 Calibration 局表與 hd_validation.json；
-第 5.2 節評估端 HumanSL 抽取 Run（Calibration 兩個 Run 的路徑寫在 configs/experiments/R2-07-final-p7s.yaml 的 hsl、hsl_opponent）。
+輸入：玩家切分、題目與測試題（exp/t2/test_20261104/q）；evalset.py build 的 Calibration 局表與 hd_validation.json；
+評估端 HumanSL 抽取 Run（Calibration 兩個 Run 的路徑寫在 configs/experiments/R2-07-final-p7s.yaml 的 hsl、hsl_opponent）。
 用法（repo 根目錄）：python exp/t2/analysis/b3_20261108/run.py"""
 import json, sys
 from pathlib import Path

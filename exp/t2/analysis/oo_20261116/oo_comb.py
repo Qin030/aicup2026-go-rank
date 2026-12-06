@@ -1,9 +1,11 @@
-"""R2-11/step-238 合併版（依登錄：通過的臂合併成單一候選）：ooc＝53＋OO（Ens3 嵌入、庫 Train＋Pilot）12＋TT（E 目標方、庫 Train）12＝77 維。筆電 GPU。"""
-import sys, runpy
+"""組裝合併檢索 token：ooc＝53＋OO（Ens3 嵌入、庫 Train＋Pilot）12＋TT（E 目標方、庫 Train）12＝77 維。筆電 GPU。
+輸入：oo_20261116/iso_tokens_se_oo.npz、iso_tokens_se_oott.npz，pid_20261110/meta.npz、emb_Ens3_opp.npy，R2-11-trainfit-b3.yaml 的 Train 表。
+輸出：oo_20261116/iso_tokens_se_ooc.npz（fold 與各折 X0～X4）。
+用法（repo 根目錄）：python exp/t2/analysis/oo_20261116/oo_comb.py"""
+import sys
 from pathlib import Path
 import numpy as np
 sys.path.insert(0, str(Path.cwd())); sys.path.insert(0, "exp/t2/analysis/oo_20261116")
-ns = runpy.run_path("exp/t2/analysis/oo_20261116/oo_ext.py", run_name="lib") if False else None
 import oo_tokens as O
 from src.t2_strength import r2_11_trainfit as T
 SRC, OUT = O.SRC, O.OUT

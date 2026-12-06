@@ -1,8 +1,8 @@
-"""OO 12＝對手方對庫內對手方）
-同 P16EPALL 的 token 第 0～21、53～64 欄定義（iso_ef.f22／f12：前 50、β20、同執色規則、排除查詢本人）。
+"""組裝全量棋局的 34 欄檢索特徵（R 22＋OO 12，OO 為對手方對庫內對手方）。
+欄位對應 token 的第 0～21、53～64 欄定義（iso_ef.f22／f12：前 50、β20、同執色規則、排除查詢本人）。
 隔離：Train 玩家（TSF 玩家折 f＝0～4）的局一律用折內隔離編碼器 EF_f（R）、EF_f＋EFtac_f＋EFbig_f（OO，單位向量串接／√3），庫先排除折 f 玩家（同 iso_ef／iso_ens3）；
-  折 −1 的 Train 玩家（154 人、845 局）以 player%5 指定折（編碼器看過，揭露）；Pilot／Holdout 玩家（任何編碼器與庫都沒有）用部署版（R：E；OO：Ens3、庫 Train＋Pilot），排除本人。
-核對（不過即停）：(1) 原 174,180 局以本程式重算＝iso_ef_oo3 的 X_f（自身折）第 0～21、53～64 欄（最大差 <1e-3）；(2) 評估集 Calibration 前 5,000 局（seq_rows 序）以部署版重算＝評估 token 同欄（mzse/eval/ret_eval.npy；修正後門檻：每欄平均差 <1e-3、期望段位相關 >0.9999、最近鄰段位互換 <0.5%）。
+  折 −1 的 Train 玩家（154 人、845 局）以 player%5 指定折（編碼器訓練時包含這些玩家）；Pilot／Holdout 玩家（任何編碼器與庫都沒有）用部署版（R：E；OO：Ens3、庫 Train＋Pilot），排除本人。
+核對（不過即停）：(1) 原 174,180 局以本程式重算＝iso_ef_oo3 的 X_f（自身折）第 0～21、53～64 欄（最大差 <1e-3）；(2) 評估集 Calibration 前 5,000 局（seq_rows 序）以部署版重算＝評估 token 同欄（mzse/eval/ret_eval.npy；門檻：每欄平均差 <1e-3、期望段位相關 >0.9999、最近鄰段位互換 <0.5%）。
 輸出 full/ret_full.npz（R 818,685×34，列序＝games_full）。用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/build_full_ret.py"""
 import json, sys
 from pathlib import Path
@@ -80,7 +80,7 @@ def main():
     ci = np.array([gidx[(str(z["src"][i]), int(z["row"][i]))] for i in cr]); ref = np.load(Path("/mnt/aicup/mzse/eval/ret_eval.npy"))[cr]
     Fe = dep_feats(ci, color[ci], np.full(len(ci), -1), np.asarray(Eo[ci]), np.asarray(E3[ci])); diag["eval_check_maxdiff"] = float(np.abs(Fe - ref).max())
     diag["eval_check_maxdiff_R"] = float(np.abs(Fe[:, :22] - ref[:, :22]).max()); diag["eval_check_maxdiff_OO"] = float(np.abs(Fe[:, 22:] - ref[:, 22:]).max()); print(json.dumps(diag, ensure_ascii=False), flush=True)
-    ev_ = lambda F_: F_[:, :10] @ np.arange(10); d_ = np.abs(Fe - ref)                 # 核對門檻修正（ACT 見 activity）：筆電 RTX 4060 與 H200 的 fp16 進位差使近似平手的最近鄰偶爾互換
+    ev_ = lambda F_: F_[:, :10] @ np.arange(10); d_ = np.abs(Fe - ref)                 # 核對平均差、等級相關與近鄰互換率，容許 fp16 近似平手的最近鄰互換。
     diag["eval_check_col_meanabs_max"] = float(d_.mean(0).max()); diag["eval_check_ev_corr_R"] = float(np.corrcoef(ev_(Fe[:, :22]), ev_(ref[:, :22]))[0, 1]); diag["eval_check_ev_corr_OO"] = float(np.corrcoef(ev_(Fe[:, 22:]), ev_(ref[:, 22:]))[0, 1])
     diag["eval_check_top1_flip"] = float((Fe[:, 11:21].argmax(1) != ref[:, 11:21].argmax(1)).mean()); print(json.dumps(diag, ensure_ascii=False), flush=True)
     assert diag["eval_check_col_meanabs_max"] < 1e-3 and min(diag["eval_check_ev_corr_R"], diag["eval_check_ev_corr_OO"]) > 0.9999 and diag["eval_check_top1_flip"] < 0.005, f"部署版未重現評估 token：{diag}"

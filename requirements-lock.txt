@@ -1,8 +1,8 @@
-# 由 .venv/bin/python -m pip freeze 產生（2026-10-11，W1-BOOT）。
+# 由 pip freeze 產生。
 # 已實測：torch 2.6.0+cu124、torch.cuda.is_available()=True、RTX 4060 Laptop 8.00 GiB。
 # 與官方教學環境版本相同（官方 README：PyTorch 2.6.0+cu124、CUDA 12.4）。
 # 差異：本機 Python 3.12.3（官方 3.10.12）、driver CUDA 12.8（官方 12.4）。
-# 2026-10-19 加入 lightgbm==4.6.0（R2-01）及其依賴 scipy==1.18.1（CR-20261019-01，W1-D10-02）；其餘版本未變。
+# 另含 lightgbm==4.6.0 及其依賴 scipy==1.18.1。
 Jinja2==3.1.6
 MarkupSafe==3.0.3
 PyYAML==6.0.3

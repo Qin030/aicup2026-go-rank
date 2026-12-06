@@ -1,13 +1,9 @@
-# R2-07/step-34：P7S＝R2-00＋9 SE＋J-LR＋集合模型 S——三條管線 E01、P7S、P6，其餘與 configs/experiments/R2-07-final-p6.yaml 相同。
-# 判定在 R2 activity：ACT-98da24369ed94315（J）、ACT-a220c22347ba4021（S）、ACT-6aa2105169304fdf（組合，唯一候選 P7＋S，Calibration CV 0.7494）。
-# 兩個 Train 擬合來源凍結在 exp/t2/runs/RUN-R2-11-trainfit-20261104（configs/experiments/R2-11-trainfit.yaml，commit 1829501）。
-# 題目須帶 HD（官方 v1.1 格式），目標題目的 HumanSL 抽取須是全部的手（R2-11-extract-all.yaml、R2-11-extract-opp-all.yaml）。
+# 三條管線的模型與輸入設定：E01、P7S、P6；P7S 結合 R2-00、9 個 SE、J-LR 與集合模型 S。
+# Train 擬合來源位於 exp/t2/runs/RUN-R2-11-trainfit-20261104，對應 R2-11-trainfit.yaml。
+# 題目須帶 HD，HumanSL 使用 R2-11-extract-all.yaml 與 R2-11-extract-opp-all.yaml 抽取全部的手。
 
 experiment_id: R2-07
-step: step-34
 final:
-  note: R2-07/step-34：Holdout與測試集用。P7S＝R2-00＋9 SE＋J-LR＋集合模型 S（Train 擬合，R2-11/step-14）；擬合只用
-    Calibration 與 Train。
   se_models:
     p8_1:
       decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s1
@@ -166,8 +162,6 @@ final:
     min_questions_per_cell: 2
   metric_version: local.v1.tutorial_verified.2026-10-11
   decision:
-    method: 依事前登錄 ACT-6aa2105169304fdf：P7S 是唯一候選（Calibration CV 0.7494，較 P6 +0.0210）。
-      Holdout 開封一次後，在同一批 Holdout 題目比較 P7S 與 P6，P7S 平均分數高於 P6 才把最終上傳換成 P7S，否則維持 P6；測試集不計分。
     n_boot: 2000
     bootstrap_seed: 20261110
     confidence: 0.95

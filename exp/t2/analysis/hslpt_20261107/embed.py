@@ -1,6 +1,9 @@
-"""R2-11/step-32（另行事前登錄）：HumanSL 主幹最後一層（trunkfinal，C×19×19）當表徵：每手取實際落子點的向量與全盤平均向量（共 2C），
+"""HumanSL 主幹最後一層（trunkfinal，C×19×19）當表徵：每手取實際落子點的向量與全盤平均向量（共 2C），
 目標方（或對手方）全部的手平均成每局一個向量。metadata 固定一個 profile（預設 KGS rank_1d）。
-用法（repo 根目錄）：python exp/t2/analysis/hslpt_20261107/embed.py <own|opponent> [--part calibration|train|validation] [--device cuda] [--workers 16] [--limit N]"""
+輸入：--part train 為 hsl_train_20261104 的 own、own2 局表中的 Train 棋局；calibration 為 Calibration 分區全部棋局；validation、test 為各題目的棋局
+（題目目錄 data/splits/r2/questions_validation、exp/t2/test_20261104/q）。opponent 改取對手方的手。
+輸出：exp/t2/analysis/hslpt_20261107/emb_<part>_<own|opponent>.npz，鍵 emb（每局向量）、n（每局取到的手數）、keys（每局的 source、row，或 question_id 與題內局序 game，JSON 字串）、profile（使用的段位設定）。
+用法（repo 根目錄）：python exp/t2/analysis/hslpt_20261107/embed.py <own|opponent> [--part calibration|train|validation|test] [--device cuda] [--workers 16] [--limit N]"""
 import json, sys, time
 from multiprocessing import get_context
 from pathlib import Path
@@ -39,9 +42,9 @@ def work(item):
 
 
 def load_games():
-    """依 PART／SIDE 載入要抽的棋局（embed_moves.py 共用）。"""
+    """依 PART／SIDE 載入要抽的棋局。"""
     run = H.load_config(Path("configs/experiments/R2-11-extract-32.yaml"))
-    if PART == "train":                    # Train 抽樣第 1＋2 批（同 J-LR／S 的 hsl_train_20261104 own、own2；只有局鍵與執色）
+    if PART == "train":                    # Train 抽樣第 1＋2 批（hsl_train_20261104 的 own、own2 局表；只有局鍵與執色）
         import pandas as pd
         from tools.dataset_audit import load_partition, read_partition_games, resolve_inputs
         files = resolve_inputs([run["input"]])
@@ -53,7 +56,7 @@ def load_games():
     elif PART == "test":                   # 官方測試題的每一局（只有題目，沒有答案）
         qd = next(q for q in (Path("/mnt/aicup/test_20261104/q"), Path("exp/t2/test_20261104/q")) if (q / "questions.csv").is_file())
         games, meta = H.part_games({k: run[k] for k in ("input", "split_dir", "data_kind", "questions_dir")}, "questions", qd)
-    elif PART == "validation":             # Validation 題目的每一局（依題號、局序；APR-20261108-02 併入判定）
+    elif PART == "validation":             # Validation 題目的每一局（依題號、局序）
         games, meta = H.part_games({k: run[k] for k in ("input", "split_dir", "data_kind", "questions_dir")}, "questions",
                                    Path("data/splits/r2/questions_validation"))
     else:

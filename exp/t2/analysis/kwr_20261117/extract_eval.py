@@ -1,4 +1,4 @@
-"""R2-11/step-253b 整合準備：評估端 R 特徵（無答案 loader）。
+"""抽取評估端 R 特徵（無答案 loader）。
 列序與 SET 評估 token 相同（oo_20261116/eval_tokens_se_ooep.npz）：c＝Calibration 分區全部局（calibration_partition_games.parquet 序）、v＝Validation 題局（cv_questions()[2000:] 展開序）、t＝測試題局（meta t_q／t_g 序）。
 抽取規則與 Train 相同（extract.py）：一般 KataGo（kata1-b18c384nbt-s9996604416）、maxVisits 1、日本規則、HD0 貼 6.5、其他 0.5、HD≥2 補星位黑子＋B/W 對調（color 欄＝實際顏色）；只分析終局 T（R 只用終局）。
 標準化：只用 Train（kwr_train.parquet）的 μ／σ（tokens.block 同算法），寫入 r_norm.json；評估端套用、缺值補 0＋旗標。輸出 kwr_eval.parquet、r_tokens_eval.npz（Rc／Rv／Rt，各 4 欄）。
@@ -16,7 +16,7 @@ def load(n, p):
     s = importlib.util.spec_from_file_location(n, p); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
 J = load("pidj", "exp/t2/analysis/pid_20261110/judge.py")
 M = np.load("exp/t2/analysis/pid_20261110/meta.npz", allow_pickle=True); src = list(M["sources"]); gidx = {(src[s], int(r)): i for i, (s, r) in enumerate(zip(M["src"], M["row"]))}
-col = M["color"].astype(int); hdm = M["hd"].astype(int)
+col = M["color"].astype(int)
 
 
 def rows():

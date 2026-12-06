@@ -1,15 +1,15 @@
-"""對手等級共同推斷模型與多類邏輯迴歸的共用函式（由 mzse_20261120/p16x_sources.py 載入，用於對手辨識模型 D1r 的 A 分量）：
+"""對手等級共同推斷模型與多類邏輯迴歸的共用函式（由 mzse_20261120/p16x_sources.py 載入；最終流程 fit --d1r-only 只用 class_w、fit_lr、lr_logp 擬合對手辨識模型 D1r，
+Joint／fit_joint 只在不加 --d1r-only 時另外擬合的 A 模型使用，最終流程未用）：
 class_w（類別等權權重）、fit_lr／lr_logp（類別等權 L2 多類邏輯迴歸的擬合與 log 機率）、Joint／fit_joint（潛在對手等級模型）。
 Joint：每局證據 lph＝HumanSL LR 套到對手方的 log P_h(對手等級)、lpr＝檢索的 log P_r(對手等級)、top1＝檢索最高相似度、d＝自己與對手的預期等級差；
 潛在對手等級 o：log q(o) ∝ a·log P_h(o) ＋ (b0＋b1·top1)·log P_r(o) ＋ c_o；目標 P(t｜o) ∝ exp(M[o,t] ＋ β·(t−o)·d)；P(t)＝Σ_o q(o)P(t｜o)，
 以類別等權 NLL（L-BFGS）擬合。載入時設 torch.set_num_threads(6)。"""
-import importlib.util, json, sys
+import importlib.util, sys
 from pathlib import Path
-import numpy as np, pandas as pd, torch
+import numpy as np, torch
 from scipy.special import logsumexp
 sys.path.insert(0, str(Path.cwd()))
-SRC, OUT = Path("exp/t2/analysis/pid_20261110"), Path("exp/t2/analysis/oppjoint_20261112")
-TOP, BETA = 50, 20.0
+SRC = Path("exp/t2/analysis/pid_20261110")
 torch.set_num_threads(6)
 
 
@@ -18,7 +18,6 @@ def load(n, p):
 
 
 J = load("pidj", SRC / "judge.py")
-from src.t2_strength import r2_11_trainfit as T
 
 
 def class_w(y):

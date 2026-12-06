@@ -1,16 +1,14 @@
-"""官方資料 Schema 常數（`docs/official_spec_audit.md` §2–3）。R1、R2、Joint 共用唯一一份。
+"""官方資料的 Schema 常數，包含十級順序、訓練欄位、執色與檔名規則。
 
-十級順序 ``TUTORIAL_VERIFIED``（教學 notebook），官網原文同序。訓練集檔名、欄位、等級與執色
-已以官方 v1.0 實檔核對（``DATA_VERIFIED``，2026-10-13，`docs/dataset_audit.md`）；測試集欄位待 2026-11-04 發布後核對。
-"""
+等級強弱依 ``LEVELS`` 的索引比較；``rank_from_train_filename`` 從訓練檔名取出合法等級。"""
 
 from __future__ import annotations
 
 import re
 
 # 官方十級順序（弱 → 強）。**只能用索引比較強弱，絕不用字串排序**（A<B<C<D 會被弄反）。
-# 來源：AICup-2026-Tutorial-main/rank-prediction.ipynb cell 2（TUTORIAL_VERIFIED）。
-# tools/score_local.py 有同值副本，由 tests/smoke/test_data_audit_t2.py 鎖定兩者一致。
+# 等級順序依官方教學 notebook。
+# tools/score_local.py 使用相同的等級順序。
 LEVELS: tuple[str, ...] = ("D", "C", "B", "A", "1D", "2D", "3D", "4D", "5D", "6D")
 RANK_TO_ID: dict[str, int] = {lv: i for i, lv in enumerate(LEVELS)}
 
@@ -18,7 +16,7 @@ RANK_TO_ID: dict[str, int] = {lv: i for i, lv in enumerate(LEVELS)}
 TRAIN_COLUMNS: tuple[str, ...] = ("player_id", "game_id", "rank", "color", "sgf_content")
 COLORS: tuple[str, ...] = ("B", "W")
 
-# README 寫 ``train_D.csv ... train_6D.csv``；2026-10-13 全量稽核確認十檔的檔名與 rank 欄一致（稽核仍逐列檢查）。
+# 訓練檔名為 train_<等級>.csv，稽核時會逐列核對 rank 欄。
 TRAIN_FILE_RE = re.compile(r"^train_(?P<rank>[^/\\]+)\.csv$")
 
 

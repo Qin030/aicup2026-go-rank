@@ -1,4 +1,4 @@
-"""R2-11/step-217（事前登錄見 activity）：每局目標方兩個戰術事件（S、G，定義見下方程式）。
+"""每局目標方兩個戰術事件（S、G，定義見下方程式）。
 S＝非提子自緊氣（本手未提子、落子所屬棋塊 ≥2 子且僅一氣）次數；G＝大塊未應打吃後被提（目標方回合開始已一氣且 ≥5 子的棋塊，本手後仍一氣，對手下一手將其全部提掉）累計子數；
 皆為 100×事件量／該局非 pass 手數。用法：
   python exp/t2/analysis/tactic_20261115/tactic.py train  <keys.npz>   （H200：keys＝Train b3 174,180 局的 source、row、color；輸出 tac_train.npy）

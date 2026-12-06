@@ -9,7 +9,7 @@ import numpy as np, torch
 sys.path.insert(0, str(Path.cwd())); sys.path.insert(0, "exp/t2/analysis/oppset_20261114")
 import oppset_lib as L
 from src.t2_strength import r2_07_ensemble as E
-D = Path("exp/t2/analysis/comp_20261119"); DA = Path("exp/t2/analysis/allp_20261119"); TOK = Path("exp/t2/analysis/oo_20261116/eval_tokens_se_ooep.npz"); torch.set_num_threads(4)
+D = Path("exp/t2/analysis/comp_20261119"); TOK = Path("exp/t2/analysis/oo_20261116/eval_tokens_se_ooep.npz"); torch.set_num_threads(4)
 
 
 def load(n, p):
@@ -35,11 +35,11 @@ PARTS_A = {"c": (ZA["Xc"], ZA["Ec"], ZA["okc"], ZA["gc"]), "v": (ZA["Xv"], ZA["E
 
 def run(ckpts, parts=("c", "v", "t"), P_=None):
     P_ = PARTS if P_ is None else P_
-    """同 oppset_judge2.predict 的單模型推論；回傳 {part: [每種子 lp]}。"""
+    """以 oppset_judge2.tensors 組好每題的輸入後，逐分區用每個種子的模型推論；回傳 {part: [每種子 lp]}。"""
     outs = {p: [] for p in parts}
     for ck in ckpts:
         c = torch.load(ck, weights_only=False); om = (c.get("config") or {}).get("ordinal"); am = (c.get("config") or {}).get("aux")
-        L.W = int((c.get("config") or {}).get("width", 128))                  # step-299：依 checkpoint 寬度建模與推論
+        L.W = int((c.get("config") or {}).get("width", 128))                  # 依 checkpoint 寬度建模與推論
         net = L.make_ord("SET", om, int(c.get("d_in", 50))) if om else (L.make_aux("SET", am, int(c.get("d_in", 50))) if am else L.make("SET", int(c.get("d_in", 50))))
         net.load_state_dict(c["state"]); net.eval()
         for part in parts:

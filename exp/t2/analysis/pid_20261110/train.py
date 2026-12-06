@@ -1,4 +1,4 @@
-"""R2-11/step-86：單局玩家辨識編碼器（事前登錄見 exp/t2/activity.jsonl）。
+"""單局玩家辨識編碼器。
 只用 Train 切分的目標方棋局訓練：Transformer 讀整局雙方落子（落點＋是誰的手＋手數＋目標方執色），
 目標方各手的輸出平均 → 256 維 L2 正規化嵌入；CosFace（s 30、m 0.25）對 5,606 位 Train 玩家分類（類別＝玩家，不分執色，
 讓同一人黑白兩色靠近）。隨機 D4 對稱增強。
@@ -61,7 +61,7 @@ def main():
     ap.add_argument("--scale", type=float, default=30.0)
     ap.add_argument("--feats", default="", help="盤面感知特徵檔（prep2 的 moves2.npz）")
     ap.add_argument("--train-parts", default="train", help="訓練類別來源 partition（逗號分隔），例如 train,pilot")
-    ap.add_argument("--exclude-fold", type=int, default=-1, help="step-241：排除 SET 玩家折 f 的全部玩家（類別與訓練局皆不含）；-1＝舊行為")
+    ap.add_argument("--exclude-fold", type=int, default=-1, help="排除 Set Transformer 玩家折 f 的全部玩家（類別與訓練局皆不含）；-1＝不排除")
     ap.add_argument("--fold-file", default="player_fold.npy", help="玩家編號→折號（0～4；-1＝不在任何折）")
     ap.add_argument("--select", default="select", help="選最佳檢查點的指標：select（Pilot 開放集，預設）或 closed_top1（Train 保留局封閉集，供 D1）")
     a = ap.parse_args()

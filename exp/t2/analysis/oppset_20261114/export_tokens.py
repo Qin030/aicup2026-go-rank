@@ -1,7 +1,7 @@
-"""R2-11/step-146（事前登錄見 activity）：OPPSET 的逐局 token 匯出。沿用 a_joint.py 的 50 維逐局證據（evidence()["concat"]）與對手方 E 嵌入。
+"""OPPSET 的逐局 token 匯出。組裝 50 維逐局特徵與對手方 E 嵌入。
 輸出 exp/t2/analysis/oppset_20261114/train_tokens.npz（只含 Train：token、等級、玩家、執色、對手 E 嵌入 fp16；可上 H200）與 eval_tokens.npz（Calibration／Validation／測試 token、E、題目分組；只留筆電）。
 用法：python exp/t2/analysis/oppset_20261114/export_tokens.py"""
-import importlib.util, json, sys
+import importlib.util, sys
 from pathlib import Path
 import numpy as np, pandas as pd, torch
 from scipy.special import logsumexp
@@ -49,34 +49,6 @@ def cv_lambda(X, y, groups, mu, sd, rng):
     return min(cv, key=cv.get), cv
 
 
-class Joint(torch.nn.Module):
-    def __init__(self, use_ret=True):
-        super().__init__()
-        self.use_ret = use_ret
-        self.a = torch.nn.Parameter(torch.tensor(1.0, dtype=torch.float64)); self.b0 = torch.nn.Parameter(torch.tensor(1.0, dtype=torch.float64))
-        self.b1 = torch.nn.Parameter(torch.tensor(0.0, dtype=torch.float64)); self.c = torch.nn.Parameter(torch.zeros(10, dtype=torch.float64))
-        self.M = torch.nn.Parameter(torch.zeros(10, 10, dtype=torch.float64)); self.beta = torch.nn.Parameter(torch.tensor(0.0, dtype=torch.float64))
-        k = torch.arange(10, dtype=torch.float64); self.register_buffer("diff", k[None, :] - k[:, None])      # (o, t)：t − o
-
-    def forward(self, lph, lpr, top1, d):
-        z = self.a * lph + self.c
-        if self.use_ret:
-            z = z + (self.b0 + self.b1 * top1)[:, None] * lpr
-        lq = torch.log_softmax(z, 1)                                                          # (G, o)
-        lt = torch.log_softmax(self.M[None] + self.beta * self.diff[None] * d[:, None, None], 2)   # (G, o, t)
-        return torch.logsumexp(lq[:, :, None] + lt, 1)                                        # (G, t)
-
-
-def fit_joint(lph, lpr, top1, d, y, use_ret):
-    m = Joint(use_ret); args = [torch.from_numpy(np.asarray(x, np.float64)) for x in (lph, lpr, top1, d)]
-    t = torch.from_numpy(y); w = torch.from_numpy(class_w(y)); opt = torch.optim.LBFGS(m.parameters(), max_iter=500, line_search_fn="strong_wolfe")
-
-    def closure():
-        opt.zero_grad(); out = m(*args); l = -(out[torch.arange(len(t)), t] * w).sum() / w.sum() + 1e-4 * (m.M ** 2).sum(); l.backward(); return l
-    opt.step(closure)
-    return m
-
-
 def main():
     rng = np.random.default_rng(20261112)
     M = np.load(SRC / "meta.npz", allow_pickle=True)
@@ -84,7 +56,7 @@ def main():
     hd, nmv = M["hd"].astype(int), M["n_moves"].astype(float)
     sources = list(M["sources"]); gidx = {(sources[s], int(r)): i for i, (s, r) in enumerate(zip(M["src"], M["row"]))}
     Et = np.load(SRC / "emb_E_tgt.npy", mmap_mode="r"); Eo = np.load(SRC / "emb_E_opp.npy", mmap_mode="r")
-    FIX = load("hdfix", "exp/t2/analysis/hdfix_20261117/patch.py") if "--fix" in sys.argv else None   # step-254：讓子 ≥2 局修正（預設關）
+    FIX = load("hdfix", "exp/t2/analysis/hdfix_20261117/patch.py") if "--fix" in sys.argv else None   # 讓子 ≥2 局修正（預設關）
     if FIX:
         Et, Eo = FIX.patch_emb(Et, Eo)
     To = np.load(SRC / "temb_E_opp.npy").astype(np.float32)
@@ -139,7 +111,7 @@ def main():
     d_mu, d_sd = ev_tr["d_raw"].mean(), ev_tr["d_raw"].std() + 1e-6; t_mu, t_sd = ev_tr["top1"].mean(), ev_tr["top1"].std() + 1e-6
     norm_d = lambda e: (e["d_raw"] - d_mu) / d_sd; norm_t = lambda e: (e["top1"] - t_mu) / t_sd
     # ---- 評估集（Calibration 2,000＋Validation 4,000）與測試題 ----
-    tbf = sys.argv[sys.argv.index("--tables") + 1] if "--tables" in sys.argv else "exp/t2/analysis/b3_20261108/tables.npz"   # step-293：還原評估表（預設關）
+    tbf = sys.argv[sys.argv.index("--tables") + 1] if "--tables" in sys.argv else "exp/t2/analysis/b3_20261108/tables.npz"   # 還原評估表（預設關）
     tb = dict(np.load(tbf, allow_pickle=True)); print("評估表", tbf, flush=True)
     games_tab = pd.read_parquet("exp/t2/runs/RUN-R2-04-decode-tta-20x256-s1/scores/calibration_partition_games.parquet")
     Q = J.cv_questions(); cal_pos = {(s, int(r)): i for i, (s, r) in enumerate(zip(games_tab["source"], games_tab["row"]))}
@@ -162,7 +134,7 @@ def main():
     tok = lambda e: e["concat"].astype(np.float32)
     SUF = sys.argv[sys.argv.index("--suffix") + 1] if "--suffix" in sys.argv else ""
     np.savez_compressed(OUT / f"train_tokens{SUF}.npz", X=tok(ev_tr), y=y.astype(np.int8), player=grp.astype(np.int64), color=color[gi].astype(np.int8), E=np.asarray(Eo[gi], np.float16))
-    if "--train-only" in sys.argv:                                          # step-256 前關：評估端 HD1／HD≥2 尚未修補，不寫評估 token 以免誤用
+    if "--train-only" in sys.argv:                                          # 只寫 Train token，不寫評估 token。
         print("匯出 Train", tok(ev_tr).shape, "（--train-only：不寫評估 token）", flush=True); return
     np.savez_compressed(OUT / f"eval_tokens{SUF}.npz", Xc=tok(e_c), okc=ok_c, Ec=np.asarray(Eo[ci], np.float16), Xv=tok(e_v), okv=ok_v, Ev=np.asarray(Eo[vi], np.float16),
                         Xt=tok(e_t), okt=ok_t, Et=To.astype(np.float16), gc=np.array([list(g) for g in tb["g_c"]], dtype=object), gv=np.array([list(g) for g in tb["g_v"]], dtype=object),

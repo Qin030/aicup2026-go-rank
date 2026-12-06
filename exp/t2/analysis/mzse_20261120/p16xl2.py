@@ -1,9 +1,11 @@
-"""P16X-lite v2：
+"""組裝與推論使用部署版檢索特徵的 Set Transformer：
 擴大版 X 的對手檢索 R（第 0～21 欄）／OO（第 53～64 欄）改用部署版（ret_full_dep.npz＝build_full_ret_dep.py；與現行 X 的 b3 訓練 token、評估／測試 token 同定義），
-其餘一律同 P16X-lite（同 token 其他欄、同 X 訓練參數、同 D1r 擬合、同判定規則）。程式以字串替換執行 P16X-lite 的原檔（原檔不改；每處替換須恰好命中預期次數）。
+其餘 token 欄位維持不變。擬合與推論以字串替換後執行 p16x_sources.py、predict_p16x.py 的程式，
+每處替換須恰好命中預期次數。
 子指令（筆電 repo 根目錄）：
   assemble：pulled/train_tokens_full.npz 的 0～21、53～64 欄換成 pulled/ret_full_dep.npz 的 R → pulled/train_tokens_full_dep.npz、pulled/xtok50_dep.npz（其餘欄須逐位相同）
-  fit --train <xtok50_dep>：p16x_sources.py fit --d1r-only → item_D1r_XD.npz
+  fit --train <xtok50_dep> --d1r-only：p16x_sources.py fit --d1r-only → item_D1r_XD.npz
+  verify-rows：核對部署版 token 與 b3 token 的列序、標籤及非檢索欄。
   predict：predict_p16x.py（含既有 SETSEOOEPALL 自我核對）的 X 換成 SETSEOOEPALLXD（p16x_models、token 須為 train_tokens_full_dep）→ item_SETSEOOEPALLXD.npz
 用法：python exp/t2/analysis/mzse_20261120/p16xl2.py <子指令> …"""
 import os, sys

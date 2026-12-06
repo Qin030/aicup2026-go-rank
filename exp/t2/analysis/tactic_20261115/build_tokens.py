@@ -1,4 +1,4 @@
-"""step-217：組 token（筆電）。tac＝log1p(S、G)。輸出：train_tokens_setac.npz（SET-SE 53＋2，只含 Train）、iso_tokens_se.npz（隔離 X_f 50＋SE 3＝53，對照）、
+"""組 token（筆電）。tac＝log1p(S、G)。輸出：train_tokens_setac.npz（SET-SE 53＋2，只含 Train）、iso_tokens_se.npz（隔離 X_f 50＋SE 3＝53，對照）、
 iso_tokens_setac.npz（＋S、G＝55，候選）、eval_tokens_setac.npz（只留筆電）。"""
 import numpy as np
 from pathlib import Path

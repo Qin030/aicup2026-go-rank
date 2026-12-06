@@ -1,11 +1,12 @@
-"""R2-11/step-253：R／W 兩臂的 KataGo 抽取。
-一般 KataGo（kata1-b18c384nbt-s9996604416，APR-20261107-12，maxVisits 1，日本規則），對象＝SET token 的 174,180 局 Train
-（hslse_20261114/games.parquet 順序＝train_tokens 列順序）。依官方 Q&A 草稿重建：
+"""R／W 兩臂的 KataGo 抽取。
+一般 KataGo（kata1-b18c384nbt-s9996604416，maxVisits 1，日本規則），對象＝SET token 的 174,180 局 Train
+（hslse_20261114/games.parquet 順序＝train_tokens 列順序）。讓子與貼目處理：
   HD0：貼 6.5；HD1：不貼、和棋白勝（komi 0.5）；HD≥2：同 0.5，依星位表補黑子（initialStones），並把棋譜 B/W 標記對調（白先）。
   標註玩家的實際顏色：HD≤1＝color 欄；HD≥2 依 --hd2-lab（real＝color 欄已是實際顏色；tag＝color 欄跟著原標記，需一起對調）。
 每局一個查詢：analyzeTurns＝{終局 T} ∪ {t, t+1：t 為整局第 11 手以後〔全局手序 t≥10〕標註方的落子，依局鍵固定亂數取 12 手}。
 R（3）：終局標註方勝率、領先目數（截 ±30）、最後一手是否為標註方。
-W（7；取手＝整局第 11 手以後〔全局手序 ≥10〕中標註方的手，依局鍵固定亂數取 12 手——11/17 稽核更正說明）：落子後標註方勝率平均（下一手勝率）、勝率損失正部平均與 90 分位、目損（截 0～40）平均、目損 >2／>5 比例、落子前 |領先| 平均（截 30）。
+W（7；取手＝整局第 11 手以後〔全局手序 ≥10〕中標註方的手，依局鍵固定亂數取 12 手）：落子後標註方勝率平均（下一手勝率）、勝率損失正部平均與 90 分位、目損（截 0～40）平均、目損 >2／>5 比例、落子前 |領先| 平均（截 30）。
+輸出：exp/t2/analysis/kwr_20261117/kwr_train.parquet，每局一列（game＝games.parquet 列號、hd，以及上述 R 3 欄、W 7 欄與取到的手數 n_pick）。
 用法（repo 根目錄）：python exp/t2/analysis/kwr_20261117/extract.py --hd2-lab real|tag [--limit N] [--katago-dir /mnt/aicup/katago --threads 48]"""
 import csv, json, re, sys, time, zlib
 from pathlib import Path

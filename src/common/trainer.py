@@ -1,11 +1,11 @@
-"""共用 Trainer：Seed、逐 Epoch 訓練、Loss 接口、Epoch 事件（PROJECT_PLAN.md §4.2、§7.2）。
+"""共用 Trainer：Seed、逐 Epoch 訓練、Loss 接口、Epoch 事件。
 
 R1、R2、Joint 共用唯一一份。各題只需提供：
 
 * ``loss_fn(model, batch) -> Tensor``：純量 Loss（R1 Triplet／ArcFace、R2 Cross-Entropy 都走這裡）；
   搬裝置、拆 batch 由呼叫端負責。
 * ``evaluate(model, epoch) -> EvalResult``（可選）：回傳評估種類與**正式分數**。只有
-  ``kind == "full_validation"`` 能更新 Best（§4.2）；Loss 只是診斷，不決定 Best。
+  ``kind == "full_validation"`` 能更新 Best；Loss 只是診斷，不決定 Best。
 
 紀律：
 
@@ -16,12 +16,12 @@ R1、R2、Joint 共用唯一一份。各題只需提供：
   RNG 一併還原，所以「中斷再續」與「不中斷」結果相同（CPU、確定性運算下逐位元一致）。
   全域 RNG 之外的亂數來源（例如 ``DataLoader(generator=g)`` 的 ``g``）必須透過 ``generators``
   交給 Trainer，狀態才會跟著 Last 存取；沒交出去的獨立 Generator 不在保證範圍內。
-* **事件**：每個 Epoch 追加一行到 ``metrics_epoch.jsonl``（§7.2）。順序是「先存 Last、再寫事件」，
+* **事件**：每個 Epoch 追加一行到 ``metrics_epoch.jsonl``。順序是「先存 Last、再寫事件」，
   該 Epoch 的事件也一併存進 Last；若在兩者之間中斷，Resume 時補寫（``recovered: true``）。
   中斷後重跑的 Epoch 會再寫一行，以 ``attempt_id`` 區分；``read_metrics`` 對同一 Epoch 取最後一行。
 * **Scheduler 每個 Epoch 呼叫一次 ``step()``**（訓練之後、評估之前）。需要逐 batch 調整的排程請包在 ``loss_fn`` 外自理。
 
-本模組不實作 Early Stop、Trial Search（Day 5）與 run_manifest（工具層）。
+本模組不實作 Early Stop、Trial Search與 run_manifest（工具層）。
 """
 
 from __future__ import annotations

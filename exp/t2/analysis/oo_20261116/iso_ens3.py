@@ -1,7 +1,7 @@
-"""R2-11/step-243（事前登錄 ACT-66cbf4b90b4e4f77、ACT-8b78017815314a85）：完全隔離的多編碼器 OO token（H200 GPU；只用 Train）。
+"""完全隔離的多編碼器 OO token（H200 GPU；只用 Train）。
 折 f 的 OO 相似度＝多個折內隔離編碼器（EF_f、EFtac_f、EFbig_f；訓練時都沒看過折 f 玩家）各自 cos 的平均（單位向量串接後除以 sqrt(k)）。
 其餘完全同 EFoo：前 53 維沿用 iso_ef_base（原檢索用 EF_f）、庫只用 Train、先排除折 f 玩家與查詢本人、同目標執色、前 50、β20；注意力嵌入仍用 iso_ef_E（EF_f）。
-輸出 iso_ef_oo3.npz（EF＋EFtac＋EFbig，主比較）、iso_ef_oo2b.npz（EF＋EFbig，只描述）、iso_ef_oo2t.npz（EF＋EFtac，只描述）、iso_ens3_diag.json。
+輸出 iso_ef_oo3.npz（EF＋EFtac＋EFbig）、iso_ef_oo2b.npz（EF＋EFbig）、iso_ef_oo2t.npz（EF＋EFtac）、iso_ens3_diag.json。
 自我檢查：只用 EF_f 一個編碼器時必須重現 iso_ef_oo.npz 的 OO 12 維。用法（容器）：python exp/t2/analysis/oo_20261116/iso_ens3.py"""
 import json, sys
 from pathlib import Path

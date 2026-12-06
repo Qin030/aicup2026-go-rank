@@ -1,4 +1,4 @@
-"""分支二的合併：小改良池項目（items_m/<名>.npz 的 6,000 題十級 log 機率、items/<名>_test.npz 的官方測試 800 題）以非負 log-linear 融合，
+"""分支二的合併：模型預測項目（items_m/<名>.npz 的 6,000 題十級 log 機率、items/<名>_test.npz 的官方測試 800 題）以非負 log-linear 融合，
 權重在評估集 6,000 題（evalset_20261203）上以類別等權 NLL 擬合；再加讓子偏移：偏移組 G＝[1, 題內讓子局比例, 讓子比例×目標方執白]，
 每組一組 10 維級別偏移（類別等權 NLL＋L2 0.01）。輸出 deploy_<名稱>/：probs_test.npz（lp、w、qids、bias）、submission_rank.csv（期望分數解碼）、deploy.json。
 擬合函式同 mzse_20261120/tl_h200.py 的 fit_core／fit_bias（torch 執行緒 2）。

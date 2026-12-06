@@ -1,7 +1,6 @@
 # HumanSL 抽對手方的手（全部的手）：與 configs/experiments/R2-11-extract-all.yaml 只差 target_side。
 
 experiment_id: R2-11
-step: step-01
 
 run:
   input: training

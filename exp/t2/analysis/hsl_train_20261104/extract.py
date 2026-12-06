@@ -1,13 +1,13 @@
-"""HumanSL 判級模型改用 Train（事前登錄見 R2 activity，R2-11/step-09）：Train 抽樣棋局的自己或對手全部手的 9 個 profile 平均 log 機率。
+"""抽取 Train 棋局的 HumanSL 特徵：Train 抽樣棋局的自己或對手全部手的 9 個 profile 平均 log 機率。
 抽樣：每級依種子 20261104 取 300 位玩家，每人每種執色最多 20 局（依種子取）。每 2,000 局一個分塊，可接續。
-用法（容器 repo 根目錄）：python exp/t2/analysis/hsl_train_20261104/extract.py own|opponent [批次 1|2|3|4] [--config 設定檔 --tag 後綴]
-（--config／--tag：R2-11/step-66 補 profile，例如 R2-11-extract-all-p3.yaml＋p3 → 輸出 own_p3、own2_p3；預設行為不變）
-批次（R2-11/step-16 起）：1＝每級第 1～300 位玩家、2＝第 301～600 位（兩者各取每種執色依種子前 20 局）；
+用法（容器 repo 根目錄）：python exp/t2/analysis/hsl_train_20261104/extract.py own|opponent [批次 1|2|3|4|5|6] [--config 設定檔 --tag 後綴]
+（--config／--tag：指定 profile 與輸出後綴，例如 R2-11-extract-all-p3.yaml＋p3 → 輸出 own_p3、own2_p3；預設行為不變）
+批次：1＝每級第 1～300 位玩家、2＝第 301～600 位（兩者各取每種執色依種子前 20 局）；
 3＝每級第 601 位以後的全部玩家（前 20 局）；4＝第 1～600 位玩家的第 21～40 局；
-（R2-11/step-220 起）5＝第 1～600 位玩家的第 41 局以後、6＝第 601 位以後玩家的第 21 局以後（合起來＝其餘全部 Train 局）。"""
+5＝第 1～600 位玩家的第 41 局以後、6＝第 601 位以後玩家的第 21 局以後（合起來＝其餘全部 Train 局）。"""
 import hashlib, json, sys, time
 from pathlib import Path
-import numpy as np, pandas as pd
+import pandas as pd
 sys.path.insert(0, str(Path.cwd()))
 from src.t2_strength import r2_11_humansl as H
 from tools.dataset_audit import load_partition, read_partition_games, resolve_inputs
@@ -23,7 +23,7 @@ G_SLICE = {4: (20, 40), 5: (40, None), 6: (20, None)}.get(BATCH, (0, 20))
 assert SIDE in ("own", "opponent")
 OUT = Path("exp/t2/analysis/hsl_train_20261104") / (SIDE + ("" if BATCH == 1 else str(BATCH)) + (f"_{TAG}" if TAG else ""))
 OUT.mkdir(parents=True, exist_ok=True)
-SEED, PLAYERS, PER_COLOR = 20261104, 300, 20
+SEED = 20261104
 run = H.load_config(Path(CFG))
 PROFILES = list(run["profiles"])
 kg = dict(run["katago"], dir="/mnt/aicup/katago")

@@ -1,4 +1,4 @@
-"""R2-11/step-295（事前登錄 ACT-2129cc750dd64742）：讓子 ≥1 局整盤每手勝率／目數軌跡 → 每局 19 欄摘要（H200；不讀標籤）。
+"""讓子 ≥1 局整盤每手勝率／目數軌跡 → 每局 13 欄特徵摘要（H200；不讀標籤）。
 一般 KataGo（kata1-b18c384nbt-s9996604416，同 kwr_20261117/extract.py）、maxVisits 1、日本規則、komi 0.5；analyzeTurns＝0…T（每手落子前局面＋終局）。
 HD1：原棋譜；HD≥2：補星位黑子（initialStones）＋B/W 對調（白先），color 欄＝實際顏色（同 kwr --hd2-lab real）。
 視角：每個局面的 winrate／scoreLead 轉成目標方（lab）視角。本方手＝lab 的落子且全局手序 t≥10；對手手同理。損失：勝率 max(落子前−落子後,0)、目損 clip(前−後,0,40)。
@@ -8,8 +8,8 @@ HD1：原棋譜；HD≥2：補星位黑子（initialStones）＋B/W 對調（白
 --part train：hslse_20261114/games.parquet（174,180 列＝train_tokens 列序）中 HD≥1 局；--part eval：allp_20261119/seq_rows.npz（108,680 列）中 HD≥1 局
 （c／v 由 training_v1.1 讀棋譜、t 用清單內棋譜）。輸出 traj_20261119/traj_<part>_<k>.parquet：row（列序）、hd、欄位、n_own。
 用法（H200 repo 根目錄）：python exp/t2/analysis/traj_20261119/extract_traj.py --part train|eval --shard k/K [--hd0] [--limit N] [--katago-dir /mnt/aicup/katago --threads 64]
-修訂：--hd0 只抽分先 HD0 局（原棋譜、komi 6.5、日本規則），LV 4 欄也填（HD0 與 HD1 皆填）；輸出 traj_<part>_hd0_<k>.parquet。
-不加 --hd0 時輸出與原版（SHA e936522e84efe6de，HD≥1）一致（只多一個日誌欄）。"""
+--hd0 只抽分先 HD0 局（原棋譜、komi 6.5、日本規則），LV 4 欄也填（HD0 與 HD1 皆填）；輸出 traj_<part>_hd0_<k>.parquet。
+"""
 import csv, json, re, sys, time
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -30,7 +30,7 @@ LV = ["lv_w10", "lv_wmean", "lv_rwin", "lv_rlead"]
 
 
 def games():
-    """回傳 [(row, sgf, color)]，只含 HD≥1 局；本分片＝row % KK == K_。"""
+    """回傳 [(row, sgf, color)]，預設只含 HD≥1 局，--hd0 改為只含 HD0；本分片＝row % KK == K_。"""
     want, out = {}, []
     if PART == "train":
         g = pd.read_parquet("exp/t2/analysis/hslse_20261114/games.parquet")

@@ -1,5 +1,5 @@
-"""
-maxVisits 1、日本規則、HD0 貼 6.5／HD1 0.5）；每局只評估終局（R 只用終局，與 extract.py 同一個 build／feats）。與既有 kwr_train 重疊的局逐值核對。
+"""抽取全量棋局的 KataGo 終局特徵（maxVisits 1、日本規則、HD0 貼 6.5／HD1 0.5）；每局只評估終局（R 只用終局，與 extract.py 同一個 build／feats）。與既有 kwr_train 重疊的局逐值核對。
+輸入：/mnt/aicup/mzse/full/games_full.parquet（擴大資料的棋局表）。輸出：/mnt/aicup/mzse/full/kwr_full.parquet（每局一列：game、hd 與 R 的 3 欄 r_win、r_lead、r_last）。
 用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/extract_full_r.py --katago-dir /mnt/aicup/katago --threads 48"""
 import importlib.util, json, sys, time
 from pathlib import Path

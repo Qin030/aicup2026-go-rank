@@ -1,4 +1,4 @@
-"""R2-11/step-241（事前登錄 ACT-b9a3e827391843dc）：以折內隔離編碼器 EF_f 重建完全隔離的 token（H200 GPU；只用 Train）。
+"""以折內隔離編碼器 EF_f 重建完全隔離的 token（H200 GPU；只用 Train）。
 折 f 的查詢與庫一律用 EF_f（訓練時沒看過折 f 玩家）的嵌入：原檢索 22 維（對手方對 Train 玩家×執色原型）、OO 12 維（對手方對對手方）、TT 12 維（目標方對目標方）。
 庫一律先排除折 f 玩家與查詢本人再取前 50 名（β20）。其餘欄位沿用 iso_tokens_se（HD×執色、手數、HumanSL、隔離 d_raw、SE）。
 輸出 oo_20261116/iso_ef_{base,oo,tt}.npz（X0～X4、fold；53／65／77 維）、iso_ef_E.npz（E0～E4＝EF_f 對手方嵌入，供 SET 注意力偏置）、iso_ef_diag.json。

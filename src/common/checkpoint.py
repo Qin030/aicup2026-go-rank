@@ -1,15 +1,15 @@
-"""共用 Checkpoint：Best／Last／Resume 與 Hash（PROJECT_PLAN.md §4.2、§7）。R1、R2、Joint 共用唯一一份。
+"""共用 Checkpoint：Best／Last／Resume 與 Hash。R1、R2、Joint 共用唯一一份。
 
 一個模型資料夾（``exp/<task>/models/<model_id>/``）最多三個檔：
 
 * ``last.ckpt``：可續跑狀態（Model、Optimizer、Scheduler、RNG、呼叫端自訂的 ``extra``）。每次存檔覆寫。
-* ``best.ckpt``：**只**在「固定完整 Validation 的正式分數」改善時寫入（§4.2）。
+* ``best.ckpt``：**只**在「固定完整 Validation 的正式分數」改善時寫入。
   Preview、失敗評估、NaN／Inf 分數一律不更新 Best，也不被當成 0 分。
 * ``checkpoint_manifest.json``：兩檔的 SHA-256、位元組數、Epoch／Step、分數與指標版本。
 
 紀律：
 
-* **不建空檔**：還沒存過就沒有 Manifest；沒有合法評估就沒有 ``best.ckpt``（§7：不強行產生不適用檔案）。
+* **不建空檔**：還沒存過就沒有 Manifest；沒有合法評估就沒有 ``best.ckpt``。
 * **同一把尺**：Manifest 固定 ``metric_name``／``metric_version``／``higher_is_better``／``min_delta``。
   以不同設定開啟既有資料夾即拒絕（版本漂移），不默默比較不同尺度的分數。
 * **讀檔先驗 Hash**：與 Manifest 不符就拒絕，不載入被竄改或寫到一半的檔案。
@@ -19,7 +19,7 @@
 * **安全載入**：``torch.load(weights_only=True)``；RNG 狀態轉成純 Python／Tensor 型別存放。
 
 本模組不決定何時存檔或 Early Stop 規則（那是 Trainer／Epoch Monitor 的職責），也不寫事件紀錄；
-呼叫端拿回傳值寫 Activity。
+呼叫端可使用回傳值記錄事件。
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ BEST_NAME = "best.ckpt"
 MANIFEST_NAME = "checkpoint_manifest.json"
 STAGED_SUFFIX = ".staged"
 
-# 只有這種評估能決定 Best（§4.2）。其他（preview 等）一律只供診斷。
+# 只有這種評估能決定 Best。其他（preview 等）一律只供診斷。
 FULL_VALIDATION = "full_validation"
 
 # 開啟既有資料夾時必須一致的設定。
@@ -180,10 +180,10 @@ def _finite_float(x: Any) -> float | None:
 class CheckpointManager:
     """單一模型資料夾的 Best／Last 管理。
 
-    ``metric_name``／``metric_version`` 指正式分數（R1 Top-5 加權、R2 級距加權，§0），
-    不是 Loss。``min_delta`` 須在訓練前固定（§4.2），改善必須嚴格超過 ``best ± min_delta``。
+    ``metric_name``／``metric_version`` 指正式分數（R1 Top-5 加權、R2 級距加權），
+    不是 Loss。``min_delta`` 須在訓練前固定，改善必須嚴格超過 ``best ± min_delta``。
 
-    單一 Writer：同一資料夾同時間只能有一個 manager 存檔（與事件紀錄同原則，§2.3）；
+    單一 Writer：同一資料夾同時間只能有一個 manager 存檔；
     Manifest 只在建構時讀入，其他程序的寫入不會被看見。
     """
 
@@ -344,7 +344,7 @@ class CheckpointManager:
         prev = self.best_score()
         if evaluation_kind != FULL_VALIDATION:
             return BestDecision(False, f"evaluation_kind={evaluation_kind!r} 不是 {FULL_VALIDATION}，"
-                                       "只供診斷（§4.2）", prev, None)
+                                       "只供診斷", prev, None)
         s = _finite_float(score)
         if s is None:
             return BestDecision(False, f"分數非有限數值（{score!r}），視為評估失敗，不當 0 分", prev, None)

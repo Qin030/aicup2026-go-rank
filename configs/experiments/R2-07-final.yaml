@@ -1,11 +1,7 @@
-# R2-07/step-17：凍結管線設定（程式 R2-07/step-16，src/t2_strength/r2_07_final.py；APR-20261030-01）。
-# 規則於任何組合分數之前登錄在 R2 activity ACT-e91bedeafae84c24（ACT-512126fd 修訂判定改在 Pilot），本檔只補上 SHA-256、納入的模型與 P1，不得依結果修改。
+# 管線設定，包含模型來源、SHA-256、機率融合方式與資料切分。
 
 experiment_id: R2-07
-step: step-17
 final:
-  note: R2-07/step-17：凍結管線（規則 ACT-e91bedeafae84c24，修訂 ACT-512126fd：P2／P3 在 Pilot 判定、Validation 只在最終凍結確認一次）。P1＝現行（RUN-R2-07-seeds-tta:merged_plain20）、P2＝全部 20×256 模型 TTA 集成（10/30 12:00 前完成 TTA 判級者；240k 依
-    ACT-692c0850 用平均權重）＋R2-00＋HumanSL、P3＝P2 去掉 HumanSL；擬合只用 Calibration。
   se_models:
     p8_1:
       decode_run: exp/t2/runs/RUN-R2-04-decode-long-20x256-s1
@@ -155,7 +151,6 @@ final:
     min_questions_per_cell: 2
   metric_version: local.v1.tutorial_verified.2026-10-11
   decision:
-    method: Pilot 上 P2、P3 各自與 P1 做玩家分群配對 Bootstrap（規則 ACT-512126fd：Validation 只在最終凍結時確認一次）；Holm 家族 {P2, P3}；下限 > 0 為較優，兩者都較優取點估計較高者，都不較優維持 P1；結果標探索性
     n_boot: 2000
     bootstrap_seed: 20261110
     confidence: 0.95

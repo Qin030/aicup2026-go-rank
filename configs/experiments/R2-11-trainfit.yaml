@@ -1,11 +1,8 @@
-# R2-11/step-14：Train 擬合的 J-LR 與集合模型 S（P7＋S 的兩個來源），凍結供 r2_07_final apply 使用。
-# 判定在 R2 activity：ACT-98da24369ed94315（J）、ACT-a220c22347ba4021（S）、ACT-6aa2105169304fdf（組合，唯一候選 P7＋S）。
-# 參數與判定程式（exp/t2/analysis/hsl_train_20261104/judge.py、setmodel_20261104/judge.py，--batches 12）相同。
-# Train 抽取表：H200 以 configs/experiments/R2-11-extract-all.yaml（全部的手）抽 Train 抽樣棋局（每級依種子取第 1～600 位玩家、
-# 每人每種執色最多 20 局；exp/t2/analysis/hsl_train_20261104/extract.py），拉回後比對過 SHA-256。
+# J-LR 與集合模型 S 的 Train 輸入表及擬合參數。
+# HumanSL 表包含每級依種子排序的前 600 位玩家，每人每種執色最多 20 局。
+# 抽取程式為 exp/t2/analysis/hsl_train_20261104/extract.py，設定使用 R2-11-extract-all.yaml。
 
 experiment_id: R2-11
-step: step-14
 
 trainfit:
   train_hsl:

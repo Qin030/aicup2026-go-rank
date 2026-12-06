@@ -1,5 +1,4 @@
-"""
-既有 174,180 局沿用 traj_20261119/iso_traj_T.npz（X0 第 65～87 欄）；其餘局補抽（一般 KataGo b18 s9996604416、maxVisits 1、日本規則、HD0 貼 6.5／HD1 0.5，每手落子前局面＋終局）。
+"""抽取全量棋局的軌跡特徵；既有 174,180 局沿用 traj_20261119/iso_traj_T.npz（X0 第 65～87 欄）；其餘局補抽（一般 KataGo b18 s9996604416、maxVisits 1、日本規則、HD0 貼 6.5／HD1 0.5，每手落子前局面＋終局）。
 另從重疊局抽 1,000 局重抽核對（KataGo 1-visit 隨機對稱使重抽非確定，以逐欄相關 ≥0.98 核對）。子指令：run --shard k/K（H200，輸出 full/traj_<k>.parquet）｜assemble（→ full/traj_full.npz，F 818,685×23，列序＝games_full）。
 用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/extract_full_traj.py run --shard 0/2 --katago-dir /mnt/aicup/katago --threads 64"""
 import importlib.util, json, sys, time
@@ -65,7 +64,7 @@ def assemble():
     F[r[h_ == 1], 21] = 1; F[r[h_ >= 2], 22] = 1                                          # 同 gate295.tokens
     OLD = np.load("exp/t2/analysis/traj_20261119/iso_traj_T.npz")["X0"][:, 65:88].astype(np.float32)
     ck = np.array(sorted(chk)); diff = float(np.abs(F[ck] - OLD[oi[ck]]).max())
-    a_, b_ = F[ck].astype(np.float64), OLD[oi[ck]].astype(np.float64); var = (a_.std(0) > 1e-9) & (b_.std(0) > 1e-9)   # KataGo maxVisits 1 的隨機盤面對稱使重抽非確定 → 以逐欄相關核對（同勝負 R 的經驗：相關 0.9998）
+    a_, b_ = F[ck].astype(np.float64), OLD[oi[ck]].astype(np.float64); var = (a_.std(0) > 1e-9) & (b_.std(0) > 1e-9)   # KataGo maxVisits 1 的隨機盤面對稱使重抽非確定 → 以逐欄相關核對
     corr = [float(np.corrcoef(a_[:, j], b_[:, j])[0, 1]) for j in np.flatnonzero(var)]; mincorr = min(corr) if corr else 1.0
     have = oi >= 0; F2 = F.copy(); F2[have & ~np.isin(np.arange(n), r)] = OLD[oi[have & ~np.isin(np.arange(n), r)]]
     np.savez(FULL / "traj_full.tmp.npz", F=F2, check_maxdiff=diff); print(json.dumps({"rows": n, "extracted": len(r), "reused": int((have & ~np.isin(np.arange(n), r)).sum()), "check_games": len(ck), "check_maxdiff": diff}), flush=True)

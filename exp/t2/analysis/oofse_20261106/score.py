@@ -1,5 +1,5 @@
-"""R2-11/step-19（ACT-c180fb6ca0344e40、細節 ACT-6464bc6bda4345e7）：以另一半的 SE 模型替棋局打分數（out-of-fold），每局輸出目標玩家各手分數的平均、標準差、手數。
-part：train（Train 抽樣第 1＋2 批）、calibration（Calibration 全部棋局）、test（官方測試題）。歸到 A 的由 SE_B 打分、歸到 B 的由 SE_A 打分。
+"""以另一半的 SE 模型替棋局打分數（out-of-fold），每局輸出目標玩家各手分數的平均、標準差、手數。
+part：train（Train 抽樣第 1＋2 批）、calibration（Calibration 全部棋局）、validation（Validation 分區全部棋局）、test（官方測試題）。歸到 A 的由 SE_B 打分、歸到 B 的由 SE_A 打分。
 用法（H200 repo 根目錄）：python exp/t2/analysis/oofse_20261106/score.py <模型半：A|B> <part> [--device cuda] [--tag s2]
 --tag：模型 Run 的種子標記（預設 s1；s1 的輸出檔名不加後綴，其他標記輸出 {part}_by{半}_{tag}.parquet）。"""
 import csv, hashlib, json, math, sys
@@ -10,7 +10,7 @@ from src.t2_strength import r2_00_baseline as B, r2_04_decode as D
 from tools.dataset_audit import file_sha256, load_partition, read_partition_games, resolve_inputs
 csv.field_size_limit(1 << 30)
 HALF, PART = sys.argv[1], sys.argv[2]
-assert HALF in ("A", "B") and PART in ("train", "calibration", "validation", "test")          # step-193：加 validation（同 calibration 的玩家雜湊奇偶分半；只輸出逐局分數，不含題目對應）
+assert HALF in ("A", "B") and PART in ("train", "calibration", "validation", "test")          # validation 與 calibration 都依玩家雜湊奇偶分半，只輸出逐局分數。
 OTHER = "B" if HALF == "A" else "A"            # 這個模型替「另一半」打分
 TAG = sys.argv[sys.argv.index("--tag") + 1] if "--tag" in sys.argv else "s1"
 OUT = Path("exp/t2/analysis/oofse_20261106") / (f"{PART}_by{HALF}.parquet" if TAG == "s1" else f"{PART}_by{HALF}_{TAG}.parquet")

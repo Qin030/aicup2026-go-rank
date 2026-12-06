@@ -1,25 +1,21 @@
-"""共用 Encoder：官方 ResNet 主幹（PROJECT_PLAN.md §3.4、§3.7）。R1、R2、Joint 共用唯一一份。
+"""共用 Encoder：官方 ResNet 主幹。R1、R2、Joint 共用唯一一份。
 
 官方 ``AICup-2026-Tutorial-main/network.py`` 的 ``GoRankResNet``（R2）與 ``GoPlayerResNet``（R1）
 共用同一段主幹：``conv_in → bn_in → ReLU → layers（ResidualBlock × N）``，之後才分成各自的 Head。
-本模組只提供這段主幹，**參數名稱與官方相同**，所以官方權重的主幹部分可以直接載入
-（``load_official_trunk``），Joint C 組也能用同一份 Encoder 權重接兩個 Head（§3.7）。
+本模組只提供這段主幹，**參數名稱與官方相同**，所以官方權重的主幹部分可以直接載入；
+呼叫端可在主幹之後接上所需的 Head。
 
 Head、Loss、輸入編碼（官方 R2 為 500 通道、R1 為 17 通道）屬各題研究，不放這裡。
 """
 
 from __future__ import annotations
 
-from typing import Mapping
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 ENCODER_VERSION = "encoder.v1"
-
-# 官方模型中屬於主幹的參數前綴（見 network.py）。其餘（fc、mlp_head 等）屬 Head。
-TRUNK_PREFIXES: tuple[str, ...] = ("conv_in.", "bn_in.", "layers.")
 
 
 class ResidualBlock(nn.Module):
@@ -64,14 +60,3 @@ class ResNetTrunk(nn.Module):
     def config(self) -> dict[str, int | str]:
         return {"encoder_version": ENCODER_VERSION, "in_channels": self.in_channels,
                 "num_channels": self.num_channels, "num_blocks": self.num_blocks}
-
-
-def load_official_trunk(trunk: ResNetTrunk, official_state: Mapping[str, torch.Tensor]) -> list[str]:
-    """把官方模型 ``state_dict`` 的主幹部分載入 ``trunk``（嚴格：主幹缺任何鍵或形狀不符即拋例外）。
-
-    回傳被略過的非主幹鍵（Head 參數），讓呼叫端記錄「哪些沒載入」，而不是默默丟掉。
-    """
-    trunk_state = {k: v for k, v in official_state.items() if k.startswith(TRUNK_PREFIXES)}
-    skipped = sorted(k for k in official_state if not k.startswith(TRUNK_PREFIXES))
-    trunk.load_state_dict(trunk_state, strict=True)
-    return skipped

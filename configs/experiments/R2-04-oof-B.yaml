@@ -1,9 +1,7 @@
-# R2-04/step-35（OOF SE，R2-11/step-19，事前登錄 ACT-c180fb6ca0344e40）：Train 玩家的「B」半（part: rest）。
+# 以 Train 玩家中的 B 半訓練 SE 模型（part: rest）。
 # A、B 兩個設定只差 train.player_fraction 的 part；兩半用同一個 keep 與 seed，玩家互補不重疊。
 # 本半訓練的模型只替另一半（A）的 Train 抽樣棋局與歸到 A 的 Calibration／題目玩家打分數（out-of-fold）；種子用命令列 --seed 1。
-# 本檔的 Run 沒有正式分數、不寫 Registry。
 experiment_id: R2-04
-step: step-35（OOF SE）
 
 run:
   input: training
@@ -16,7 +14,7 @@ run:
   positions: 7                     # 每級同一盤、目標玩家的 P 手算分數（SE 預設 7）
   policy_positions: 1              # Policy 每盤只取 1 手：同盤多手一起過 BatchNorm 會洩漏較早那手的答案
   workers: 15                      # H200：16 vCPU 留 1 核給主程序（只影響速度）
-  precision: bf16                  # 同 R2-00 的 8 GB 實測結論
+  precision: bf16                  # 使用 BF16 混合精度。
   lr: 0.01                         # SE：SGD 0.01；動量與 weight decay 取 MiniZero 常用值
   momentum: 0.9
   weight_decay: 0.0001
@@ -28,21 +26,21 @@ run:
     blocks: 6
     channels: 128
     groups: 8
-    max_steps: 3000                # 600 步時排序損失仍接近「分數全一樣」的 1.678（smoke-01），加長才看得出訊號
+    max_steps: 3000                # 短時間訓練的最大步數。
     log_every: 50
     diagnostic_players_per_level: 20
     diagnostic_games_per_player: 5
-  train:                           # step-03：正式訓練，規模同冒煙（smoke-03），只加長；停止規則＝固定步數、用最後一段
+  train:                           # 正式訓練；固定步數結束後使用最後一段。
     blocks: 20
     channels: 256
     groups: 8
     segments: 8                    # 每段＝Trainer 的一個 Epoch：存 Last＋快照（可中斷後 --resume）、Pilot 診斷（只記錄）
-    steps_per_segment: 15000       # 共 120,000 步（H200 推估：6 × 128 約 2.5 小時、20 × 256 約 5.2 小時）
+    steps_per_segment: 15000       # 共 120,000 步
     log_every: 100
     diagnostic_players_per_level: 20
     diagnostic_games_per_player: 5
     augment: true                  # SE 論文附錄 A：資料增強（每局隨機一種旋轉／翻轉，分數與 Policy 盤面、標籤一起轉）
     lr_halve_after_segment: 6      # SE 論文：10 萬／13 萬步（77%）時 0.01→0.005；這裡第 6／8 段（75%）之後減半
     games_per_level: 7             # 比賽式取樣：每級 7 盤 × 每盤 1 手（Policy 取第一盤那一手）
-    k_sampling: distinct_same_color   # step-13：同一玩家、同一執色、7 盤不放回
-    player_fraction: {keep: 0.5, seed: 20261106, part: rest}   # step-35：每級依 sha256(20261106|player) 排序，B 半
+    k_sampling: distinct_same_color   # 同一玩家、同一執色、7 盤不放回
+    player_fraction: {keep: 0.5, seed: 20261106, part: rest}   # 每級依 sha256(20261106|player) 排序，B 半

@@ -1,4 +1,4 @@
-"""R2-11/step-197（事前登錄見 activity；完全隔離的 Train 驗證）：每個 Train 玩家折的隔離 token（筆電；輸出只含 Train）。
+"""每個 Train 玩家折的隔離 token（筆電；輸出只含 Train）。
 Train 玩家 5 折＝train_oof.py 的分法（(玩家,執色) 池 ≥5 局的玩家排序後 rng(20261115) 置換 %5；不在任何池的玩家折號 −1，一律視為訓練側）。
 折 f 的 token：(1) 對手檢索 22 維（第 0～21 欄）改用『排除折 f 全部玩家』的原型庫（其餘仍排除本人）；(2) d_raw（第 49 欄）的單局 HumanSL LR 只用折 f 以外的玩家擬合（λ 沿用 export_tokens 的選擇）；其餘欄位不變。
 先驗證未排除時逐位重現原 token 的檢索欄與 d_raw。輸出 iso_tokens.npz（X0～X4、fold）。用法：python exp/t2/analysis/iso_20261115/iso_tokens.py"""
@@ -21,7 +21,7 @@ def main():
     M = np.load(SRC / "meta.npz", allow_pickle=True); parts = list(M["parts"]); part, player, rank, color = M["part"], M["player"], M["rank"].astype(int), M["color"].astype(int)
     sources = list(M["sources"]); gidx = {(sources[s], int(r)): i for i, (s, r) in enumerate(zip(M["src"], M["row"]))}
     Et = np.load(SRC / "emb_E_tgt.npy", mmap_mode="r"); Eo = np.load(SRC / "emb_E_opp.npy", mmap_mode="r"); trm = part == parts.index("train")
-    FIX = load("hdfix", "exp/t2/analysis/hdfix_20261117/patch.py") if "--fix" in sys.argv else None   # step-254：讓子 ≥2 局修正（預設關）
+    FIX = load("hdfix", "exp/t2/analysis/hdfix_20261117/patch.py") if "--fix" in sys.argv else None   # 讓子 ≥2 局修正（預設關）
     if FIX:
         Et, Eo = FIX.patch_emb(Et, Eo)
     P, PL, PC = [], [], []
@@ -35,7 +35,7 @@ def main():
         tr = FIX.patch_tr(tr)
     gi = np.array([gidx[(s, int(r))] for s, r in zip(tr["source"], tr["row"])]); own = tr[[f"{c}_o" for c in cols]].to_numpy(float); opp = tr[[f"{c}_p" for c in cols]].to_numpy(float)
     n_own, n_opp = tr["n_o"].to_numpy(float), tr["n_p"].to_numpy(float); y = rank[gi]; grp = player[gi]; Eq = np.asarray(Eo[gi], np.float32); tcol = color[gi]
-    SUF = ("_hdkmo" if "--km-only" in sys.argv else "_hdkm" if "--km-fix" in sys.argv else "_hdfix") if FIX else ""          # step-256：--km-fix 另輸出 _hdkm，不覆寫 _hdfix
+    SUF = ("_hdkmo" if "--km-only" in sys.argv else "_hdkm" if "--km-fix" in sys.argv else "_hdfix") if FIX else ""          # --km-fix 另輸出 _hdkm，不覆寫 _hdfix
     z = np.load(f"exp/t2/analysis/oppset_20261114/train_tokens{SUF}.npz"); X0 = z["X"]; assert (z["player"] == grp).all()
     pools = {}
     for i, (p, c) in enumerate(zip(z["player"], z["color"])):

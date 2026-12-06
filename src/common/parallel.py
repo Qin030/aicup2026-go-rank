@@ -1,4 +1,4 @@
-"""共用平行計算（W1-D06-01）。R1、R2、Joint 共用唯一一份。
+"""共用平行計算。R1、R2、Joint 共用唯一一份。
 
 ``parallel_map(fn, items)`` 與 ``[fn(x) for x in items]`` **結果與順序完全相同**，只是分到多個程序計算——
 特徵、訓練資料與分數都不會因 ``workers`` 不同而改變，所以 ``workers`` 不屬於實驗設定（不進 resolved_config）。

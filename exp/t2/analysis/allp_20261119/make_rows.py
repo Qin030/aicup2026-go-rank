@@ -1,4 +1,4 @@
-"""R2-11/step-291：評估／測試題局清單（不含任何正解），列序同 eval_tokens_se_ooep 的 c／v／t（同 kwr_20261117/extract_eval.rows）。
+"""評估／測試題局清單（不含任何正解），列序同 eval_tokens_se_ooep 的 c／v／t（同 kwr_20261117/extract_eval.rows）。
 輸出 seq_rows.npz：part、src、row（c／v＝官方訓練檔的來源與列號；t＝-1）、color（b／w）、sgf_t（只有 t 列有棋譜）、gc／gv／gt（題→列）。
 只讀 answer_key 的『局與執色』，不寫出等級。用法（repo 根目錄、筆電）：python exp/t2/analysis/allp_20261119/make_rows.py"""
 import csv, importlib.util, sys

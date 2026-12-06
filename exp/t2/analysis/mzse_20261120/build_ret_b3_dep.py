@@ -1,5 +1,5 @@
-"""MZOH5D：b3 174,180 局（hslse_20261114/games.parquet 列序＝ret_b3.npy 列序）的對手檢索 34 欄部署版
-＝ret_full_dep.npz（build_full_ret_dep.py；818,685 局 HD≤1）依 (source,row) 取列；HD≥2 局不在 games_full（含 HD≥2 局的題本來就被頭排除）→ 沿用 ret_b3 隔離值。
+"""組裝題目分類頭所需的 b3 174,180 局（hslse_20261114/games.parquet 列序＝ret_b3.npy 列序）的對手檢索 34 欄部署版
+＝ret_full_dep.npz（build_full_ret_dep.py；818,685 局 HD≤1）依 (source,row) 取列；HD≥2 局不在 games_full（題目分類頭排除含 HD≥2 局的題）→ 沿用 ret_b3 隔離值。
 核對：(1) 列序：同映射取 ret_full.npz（隔離版）須重現 ret_b3.npy（每列最大差 <1e-3 的比例 ≥99%；差異只可能來自 pfold −1 的玩家）；(2) 部署版 b3 列已由 build_full_ret_dep.py 對 train_tokens_se_ooep_ALL 核對。
 輸出 /mnt/aicup/mzse/ret_b3_dep.npy（float32，174,180×34）。用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/build_ret_b3_dep.py"""
 import json

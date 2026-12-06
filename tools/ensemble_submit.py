@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""集成與提交檔 Dry-run 入口（PROJECT_PLAN.md §7.1）。12 個公開工具入口之一（P0）。
+"""多模型預測集成與提交檔格式檢查入口。
 把多個 Run 在**同一組題目**上的預測合成一份提交檔，並以退出碼判定格式是否有效。
 格式檢查一律呼叫 ``score_local.validate_submission``（單一實作，本檔不另寫一套規則）。
 子指令：
@@ -13,61 +13,28 @@
     ``--r1-method exp``（預設，``f(r) = e^-(r-1)``，與正式計分同權重）或 ``rrf``（``f(r) = 1/(60 + r)``）。
     平手依序比：較佳的最好名次、玩家 ID 字串（固定、可重現）。
   輸入必須是同一個任務、**完全相同的題號集合**；Run 目錄的 ``run_manifest.json`` 若都有 ``questions_hash`` 也必須相同。
-  權重須為有限正數，預設等權。輸出檔已存在即拒絕（不覆寫提交檔，§9.2）。
-* ``dry-run``：只檢查一份提交檔（不集成），報告印出或寫到 ``--out``（已存在即拒絕，不會蓋掉被檢查的提交檔）。
-兩個子指令共用的格式選項：
+  權重須為有限正數，預設等權。輸出檔已存在即拒絕（不覆寫提交檔）。
+格式選項：
 * ``--candidates PATH``（可重複）：R1 候選庫 CSV（``player_id`` 欄）。玩家的池別取 ``pub_``／``priv_`` 前綴；
   本機候選庫無前綴時以檔案的完整路徑區分池別。R1 未提供候選庫即不宣稱格式有效（官方：填錯池即無效提交）。
 * ``--local-ids``：本機題目（``make-questions`` 的輸出）刻意不帶 ``pub_``／``priv_`` 前綴，也不分兩池。
   前綴缺失列為 ``known_local_issue``，其餘檢查須全過才算 ``format_valid_except_local_ids``；
   R1 另核對每題五名都出自同一個本機候選庫。**本機模式通過不代表可上傳**。
 * ``--partial``：只檢查局部檔案（不要求 public／private 各 400 題）；正式提交不得使用。
-驗證層級 **L1**：官方 Sample 2026-11-04 才發布，欄位順序與筆數只依教學 README 檢查（``docs/official_spec_audit.md`` §5）。
-集成是工程能力，不是研究結論；是否採用由作者以 ``score_local compare`` 的同題配對比較決定。
-**上傳防呆**（CR-20261018-01 A，W1-D08-01）。官方規則：11/04 11:00 起開放、每日至多 5 次、**以最後一次上傳計分**、
-11/24 23:59:59 截止（``docs/evidence/official_site_2026-10-12.md``）。
-* ``upload-check``：上傳前檢查，全部通過才退出碼 0：① ``--dry-run`` 是這份檔案（SHA-256）的正式 Dry-run 且通過
-  （不得用 ``--local-ids``／``--partial``）；② 在上傳時段內；③ 今天（台灣時間）已記錄的上傳 < 5；④ 批准 ``approves`` 含
-  ``official_upload``，且這個批准 ID 沒用過；⑤ 候選檔的本機分數不低於目前最後一次上傳那份，否則（含比不出高低）批准須另含
-  ``replace_final_lower``。本機分數綁定這份提交檔：照 ``--ensemble-manifest``（產生它的 ``ensemble_manifest.json``；
-  單一 Run 也用 ``ensemble`` 產生；它會記下各 Run 選模集預測的 SHA-256）以同一批 Run、權重與融合／解碼方式，
-  在那些選模集預測上重建同一個集成並正式計分——
-  R1＝validation、R2＝pilot（與 ``auto_tune`` 相同；R2 用 validation 比較等於拿 validation 做選擇，§3.6.6 第 4 點）。
-  題目所屬切分由 ``questions_hash`` 對 ``data/splits/**/question_manifest.json``（另可 ``--questions-manifest``）查得，
-  正解取同目錄的 ``answer_key.jsonl``；屬於其他切分、或 Manifest 與提交檔綁不起來即不通過。
-  結果寫 ``upload_check_<時間>.json`` 與該命名空間 activity（``upload_check_passed``／``upload_check_blocked``）。
-官方分數未取得記 ``null``）
-  ``--score-for <submission_id>`` 補記平台回覆的 Public 分數（``official_score_recorded``，另追加一筆，不改舊事件）。
-* ``upload-status``：唯讀——今天已用／剩餘、目前計分版本（最後一次上傳）、歷次 Public 分數、距截止時間。
-上傳紀錄讀本機 ``exp/<命名空間>/`` 與 ``records/<命名空間>/``（另一台電腦收工匯出的副本），以 ``event_id`` 去重
-（``score_local.namespace_events``，與 Holdout 防呆共用）；
-只計 ``record-upload`` 記過的上傳。R1、R2 的每日 5 次各自計算
-待核假設（官網未明文）：「每日」以台灣時間 00:00 切換。
 用法：
-    python tools/ensemble_submit.py ensemble --task R2 --input RUN_A --input RUN_B --input RUN_C --out-dir OUT \
-        [--weight 1 --weight 1 --weight 2] [--decode expected_score] [--pred-name test_predictions.parquet] [--local-ids]
-    python tools/ensemble_submit.py ensemble --task R1 --input RUN_A --input RUN_B --out-dir OUT \
-        --candidates cand_pub.csv --candidates cand_priv.csv [--r1-method rrf]
-    python tools/ensemble_submit.py dry-run --task R2 --submission submission_rank.csv [--local-ids] [--out report.json]
-    python tools/ensemble_submit.py upload-check --mode R2 --submission OUT/submission_rank.csv --dry-run OUT/dry_run.json \
-        --ensemble-manifest OUT/ensemble_manifest.json --approval APR-...
-    python tools/ensemble_submit.py record-upload --mode R2 --submission OUT/submission_rank.csv \
-        --check OUT/upload_check_<時間>.json --uploaded-at 2026-11-05T21:30:00+08:00
-    python tools/ensemble_submit.py record-upload --mode R2 --score-for SUB-... --official-public-score 0.41 \
-        --official-response-ref reply.png
-    python tools/ensemble_submit.py upload-status --mode R2
-退出碼：0 = 成功且格式有效（``--local-ids`` 時為「除本機題號外有效」）、``upload-check`` 全部通過；1 = 輸入錯誤；
-3 = 格式無效、``upload-check`` 未通過（報告照常寫出）。
+    python tools/ensemble_submit.py ensemble --task R2 --input RUN_A --input RUN_B --input RUN_C --out-dir OUT         [--weight 1 --weight 1 --weight 2] [--decode expected_score] [--pred-name test_predictions.parquet] [--local-ids]
+    python tools/ensemble_submit.py ensemble --task R1 --input RUN_A --input RUN_B --out-dir OUT         --candidates cand_pub.csv --candidates cand_priv.csv [--r1-method rrf]
+退出碼：0 = 成功且格式有效（``--local-ids`` 時為除本機題號外有效）；1 = 輸入錯誤；
+3 = 格式無效，檢查報告照常寫出。
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -75,7 +42,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.common.event_store import EventStore, new_event_id  # noqa: E402
+  
 from tools import score_local as SL  # noqa: E402
 
 ENSEMBLE_VERSION = "ensemble_submit.v1"
@@ -349,7 +316,7 @@ def dry_run(task: str, submission: Path, *, candidate_pools: dict[str, str] | No
                                  require_both_pools=not (partial or local_ids))
     out: dict[str, Any] = {"tool": "ensemble_submit.dry-run", "ensemble_version": ENSEMBLE_VERSION, **rep,
                            "local_ids": local_ids, "partial": partial,
-                           "official_upload": "not_performed（上傳需使用者批准，§9.2）"}
+                           "official_upload": "not_performed（本工具不上傳）"}
     if not local_ids:
         out["exit_ok"] = rep["format_valid"]
         return out
@@ -369,420 +336,8 @@ def dry_run(task: str, submission: Path, *, candidate_pools: dict[str, str] | No
     return out
 
 
-# --- 上傳防呆（CR-20261018-01 A） --------------------------------------------
-# 官方時程與次數：docs/evidence/official_site_2026-10-12.md。台灣不實施夏令時間，固定 UTC+8。
-TW_TZ = timezone(timedelta(hours=8))
-UPLOADS_PER_DAY = 5
-UPLOAD_OPENS = datetime(2026, 11, 4, 11, 0, 0, tzinfo=TW_TZ)
-UPLOAD_DEADLINE = datetime(2026, 11, 24, 23, 59, 59, tzinfo=TW_TZ)
-# 候選比較只用各題的選模集，與 auto_tune.SELECTION_PARTITION 相同（測試核對兩者一致）。
-SELECTION_PARTITION = {"R1": "validation", "R2": "pilot"}
-APPROVE_UPLOAD, APPROVE_LOWER = "official_upload", "replace_final_lower"
-UPLOAD_ACTION, SCORE_ACTION = "upload_recorded", "official_score_recorded"
-CHECK_TOOL, DRY_RUN_TOOL = "ensemble_submit.upload-check", "ensemble_submit.dry-run"
-SELECTION_PRED_NAME = "val_predictions.parquet"     # Run 目錄內「選模集」預測的預設檔名（W1 範本與 auto_tune 皆同）
-FUTURE_SKEW = timedelta(minutes=5)       # 記錄的上傳時間最多比本機時鐘快這麼多
-ASSUMPTIONS = (
-    "「每日」以台灣時間 00:00 切換（官網未明文，11/04 平台開放後核對）",
-    "R1、R2 各自計每日 5 次（兩題上傳不同檔案；若平台合計，須改為合計）",
-    "只計 record-upload 記錄過的上傳；在平台上傳卻沒記錄的次數，本工具看不到",
-)
-
-
-def _utc_iso(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-def _parse_time(value: Any, what: str) -> datetime:
-    """ISO 8601 → 帶時區的 datetime。沒有時區就拒絕：同一個鐘點在台灣與 UTC 差 8 小時，足以算錯日期。"""
-    try:
-        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise EnsembleError(f"{what} 不是 ISO 8601 時間：{value!r}") from exc
-    if dt.tzinfo is None:
-        raise EnsembleError(f"{what} 必須帶時區（例：2026-11-05T21:30:00+08:00）：{value!r}")
-    return dt
-
-
-def _tw_date(dt: datetime) -> str:
-    return dt.astimezone(TW_TZ).date().isoformat()
-
-
-def recorded_uploads(root: Path, mode: str) -> list[dict[str, Any]]:
-    """已記錄的上傳，依上傳時間排序（同一時間依記錄時間）；最後一筆就是目前計分的版本。"""
-    ups = [e for e in SL.namespace_events(root, mode, "submissions") if e.get("action") == UPLOAD_ACTION]
-    return sorted(ups, key=lambda e: (_parse_time(e.get("uploaded_at"), f"{e.get('event_id')} 的 uploaded_at"),
-                                      str(e.get("timestamp"))))
-
-
-def _uploads_on(ups: list[dict[str, Any]], date_tw: str) -> list[dict[str, Any]]:
-    return [u for u in ups if _tw_date(_parse_time(u.get("uploaded_at"), "uploaded_at")) == date_tw]
-
-
-def question_partitions(root: Path, extra: list[str]) -> dict[str, dict[str, Any]]:
-    """``questions_hash`` → 出題 Manifest 的任務與切分。掃 ``data/splits/**/question_manifest.json``，另加 ``extra``。"""
-    paths = sorted((root / "data" / "splits").glob("**/question_manifest.json")) + [Path(p) for p in extra]
-    out: dict[str, dict[str, Any]] = {}
-    for p in paths:
-        try:
-            m = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise EnsembleError(f"無法讀取出題 Manifest {p}：{exc}") from exc
-        qh = m.get("questions_hash") if isinstance(m, dict) else None
-        if not isinstance(qh, str) or not qh:
-            continue
-        info = {"task": m.get("task"), "partition": m.get("partition"), "manifest": str(p),
-                "n_questions": m.get("n_questions_built")}
-        prior = out.get(qh)
-        if prior and (prior["task"], prior["partition"]) != (info["task"], info["partition"]):
-            raise EnsembleError(f"questions_hash {qh} 同時出現在 {prior['manifest']}（{prior['partition']}）"
-                                f"與 {p}（{info['partition']}）")
-        out[qh] = info
-    return out
-
-
-def pipeline_evidence(task: str, ensemble_manifest: Path | None, submission_sha: str, root: Path,
-                      manifests: list[str]) -> dict[str, Any]:
-    """候選檔的本機分數：照提交檔的 ``ensemble_manifest.json``，以**同一批 Run、權重與融合／解碼方式**，
-    在各 Run 的選模集預測（``ensemble`` 當時記下的檔案）上重建同一個集成，再用選模集正解正式計分。
-
-    * **綁定**（``bound``）：Manifest 記錄的輸出 SHA-256 必須等於這份提交檔；每個輸入的測試預測檔與選模集預測檔的
-      SHA-256 也必須仍與 Manifest 相同——產生提交檔之後 Run 若被接續或重新評估，選模集預測就不再對應這份提交檔。
-      綁不起來是錯誤，不只是「比不出高低」。
-    * 剩餘限制：Run 目錄的預測檔沒有記錄是哪個 Checkpoint 產生的；``ensemble`` 之前同一個 Run 的測試與選模集預測
-      是否出自同一個模型版本，是作者管線的責任（``docs/experiment_protocol.md`` §7）。
-    * 比較的是**集成本身**的分數，不是成員分數的平均（兩者在 R1 名次融合與 R2 分布融合／解碼下都可能不同）。
-    * 比不出高低（``comparable`` 為 False）：沒有 Manifest（提交檔不是 ``ensemble`` 產生的；單一 Run 也可用它產生）、
-      輸入是預測檔而非 Run 目錄、Run 沒有選模集預測、找不到選模集的出題 Manifest 或正解、題目與正解不完全一致。
-      ``scored_set_hash`` 記錄實際計分的題目集。
-    """
-    out: dict[str, Any] = {"ensemble_manifest": str(ensemble_manifest) if ensemble_manifest else None, "task": task,
-                           "selection_partition": SELECTION_PARTITION[task],
-                           "metric_version": SL.METRIC_VERSION, "run_ids": [], "questions_hash": None, "partition": None,
-                           "n_questions": None, "scored_set_hash": None, "score": None, "bound": None,
-                           "wrong_partition": False, "issues": [], "binding_errors": []}
-    issues, binding = out["issues"], out["binding_errors"]
-
-    def done() -> dict[str, Any]:
-        out["comparable"] = not issues and not binding and not out["wrong_partition"]
-        return out
-
-    if ensemble_manifest is None:
-        issues.append("沒有 --ensemble-manifest：提交檔不是由 ensemble_submit ensemble 產生（單一 Run 也可用它產生），"
-                      "取不到同一管線在選模集上的分數")
-        return done()
-    try:
-        man = json.loads(ensemble_manifest.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise EnsembleError(f"無法讀取 {ensemble_manifest}：{exc}") from exc
-    if not isinstance(man, dict) or man.get("tool") != "ensemble_submit.ensemble":
-        raise EnsembleError(f"{ensemble_manifest} 不是 ensemble_submit ensemble 的 Manifest")
-    if man.get("task") != task:
-        raise EnsembleError(f"{ensemble_manifest} 是 {man.get('task')} 的集成，不是 {task}")
-    inputs = man.get("inputs") or []
-    out["run_ids"] = [i.get("run_id") for i in inputs]
-    if (man.get("output") or {}).get("sha256") != submission_sha:
-        binding.append("ensemble_manifest 記錄的輸出不是這份提交檔（SHA-256 不同）")
-    for i in inputs:
-        pf = Path(str(i.get("pred_file")))
-        if not pf.is_file() or SL.file_sha256(pf) != i.get("sha256"):
-            binding.append(f"{i.get('input')} 的測試預測檔已不存在或內容已變（與 Manifest 的 SHA-256 不同）")
-        sel = i.get("selection_pred_file")
-        if i.get("selection_sha256") and (not Path(str(sel)).is_file() or SL.file_sha256(sel) != i["selection_sha256"]):
-            binding.append(f"{i.get('input')} 的選模集預測在產生提交檔之後已變（Run 被接續或重新評估？）")
-    out["bound"] = not binding
-    if binding:
-        return done()
-    files = [i.get("input") for i in inputs if i.get("kind") != "run_dir"]
-    if files:
-        issues.append(f"集成輸入有預測檔而非 Run 目錄（{files[:3]}），取不到它們在選模集上的預測")
-        return done()
-    unrecorded = [i.get("input") for i in inputs if not i.get("selection_sha256")]
-    if unrecorded:
-        issues.append(f"ensemble 當時沒有記下 {unrecorded[:3]} 的選模集預測（檔案不存在或舊版 Manifest），"
-                      "無法確認它對應這份提交檔")
-        return done()
-    out["selection_pred_files"] = [i["selection_pred_file"] for i in inputs]
-    method = man.get("method") or {}
-    try:
-        infos = []
-        for i in inputs:
-            sel = Path(i["selection_pred_file"])
-            if sel.parent.resolve() != Path(str(i["input"])).resolve():
-                raise EnsembleError(f"{sel} 不在 Run 目錄 {i['input']} 內")
-            infos.append(load_input(str(i["input"]), sel.name))
-        ens = build_ensemble(task, infos, [float(i["normalized_weight"]) for i in inputs],
-                             decode=method.get("decode", "argmax"), r1_method=method.get("r1_method", "exp"))
-    except (EnsembleError, KeyError, TypeError, ValueError) as exc:
-        issues.append(f"無法在選模集預測上重建同一個集成：{exc}")
-        return done()
-    qh = ens["questions_hash"]
-    out["questions_hash"] = qh
-    info = question_partitions(root, manifests).get(qh) if qh else None
-    if info and info["task"] not in (None, task):
-        raise EnsembleError(f"題目集 {qh} 是 {info['task']} 的題目，不能用於 {task}")
-    if not qh:
-        issues.append("選模集預測的 Run 沒有一致的 questions_hash，無法確認是選模集")
-        return done()
-    if info is None:
-        issues.append(f"找不到 questions_hash {qh} 的出題 Manifest（可用 --questions-manifest 指定），無法確認是選模集")
-        return done()
-    out["partition"] = info["partition"]
-    out["wrong_partition"] = info["partition"] != SELECTION_PARTITION[task]
-    if out["wrong_partition"]:
-        return done()      # 不讀它的正解、不計分：算出分數本身就是一次未經批准的評估（例如 Holdout、R2 的 validation）
-    truth_path = Path(info["manifest"]).parent / "answer_key.jsonl"
-    try:
-        truth = SL.load_truth(truth_path, task) if truth_path.is_file() else None
-        if truth is None:
-            issues.append(f"找不到選模集正解 {truth_path}（不進 Git；依 docs/validation_protocol.md 重建）")
-            return done()
-        # 非 strict：本機選模集沒有官方候選庫可查（strict 的 R1 會要求），題目不一致與結構違規改由 violations 判定。
-        rep = (SL.score_r2(ens["rows"], truth) if task == "R2" else SL.score_r1(ens["rows"], truth)).as_dict()
-    except SL.ScoringError as exc:
-        issues.append(f"選模集上的集成預測無法計分：{exc}")
-        return done()
-    if rep["violations"]:
-        issues.append(f"選模集上的集成預測與正解不一致（{len(rep['violations'])} 項）：{rep['violations'][:3]}")
-        return done()
-    expected = info.get("n_questions")
-    if not isinstance(expected, int) or isinstance(expected, bool):
-        issues.append(f"出題 Manifest {info['manifest']} 沒有題數（n_questions_built），無法確認計分涵蓋整個選模集")
-    elif rep["n_questions"] != expected:
-        issues.append(f"正解有 {rep['n_questions']} 題，出題 Manifest 記 {expected} 題：只涵蓋部分題目的分數不可比較")
-    qids = sorted(q["question_id"] for q in rep["per_question"])
-    out.update(n_questions=rep["n_questions"], score=rep["score"],
-               scored_set_hash=hashlib.sha256("\n".join(qids).encode("utf-8")).hexdigest())
-    return done()
-
-
-def compare_to_final(cand: dict[str, Any], final: dict[str, Any] | None) -> dict[str, Any]:
-    """候選檔 vs 目前最後一次上傳。比不出高低（尺、題目集、實際計分題目不同或缺分數）一律視為較低。"""
-    if final is None:
-        return {"current_final": None, "comparable": None, "lower": False, "reason": "尚無上傳紀錄（第一次上傳）"}
-    fe = final.get("local_evidence") or {}
-    same = (cand["comparable"] and fe.get("comparable") is True and isinstance(fe.get("score"), (int, float))
-            and isinstance(cand["score"], (int, float))
-            and (fe.get("metric_version"), fe.get("questions_hash"), fe.get("scored_set_hash"))
-            == (cand["metric_version"], cand["questions_hash"], cand["scored_set_hash"]))
-    out = {"current_final": final.get("submission_id"), "current_final_sha256": final.get("sha256"),
-           "candidate_score": cand["score"], "final_score": fe.get("score"), "comparable": bool(same)}
-    if not same:
-        out.update(lower=True, reason="比不出高低（尺、題目集、實際計分題目或選模集不同，或缺分數）：一律視為較低")
-    elif cand["score"] < fe["score"]:
-        out.update(lower=True, reason=f"本機分數 {cand['score']:.6f} 低於目前最後一版的 {fe['score']:.6f}")
-    else:
-        out.update(lower=False, reason=f"本機分數 {cand['score']:.6f} 不低於目前最後一版的 {fe['score']:.6f}")
-    return out
-
-
-def _window(now: datetime) -> str:
-    return "not_open" if now < UPLOAD_OPENS else "closed" if now > UPLOAD_DEADLINE else "open"
-
-
-def _pending_checks(root: Path, mode: str, ups: list[dict[str, Any]], date_tw: str) -> list[str]:
-    """今天通過、卻還沒有 record-upload 的檢查：若其實已上傳，剩餘次數會算多。"""
-    done = {u.get("check_id") for u in ups}
-    return [str(e.get("check_id")) for e in SL.namespace_events(root, mode, "activity")
-            if e.get("action") == "upload_check_passed" and e.get("check_id") not in done
-            and e.get("timestamp") and _tw_date(_parse_time(e["timestamp"], "timestamp")) == date_tw]
-
-
-def upload_check(root: Path, mode: str, submission: Path, dry_run_path: Path, ensemble_manifest: Path | None,
-                 approval_id: str, *, manifests: list[str] = (), now: datetime | None = None) -> dict[str, Any]:
-    """上傳前檢查（不上傳）。回傳報告；``passed`` 為 False 時 ``failures`` 列出全部原因。"""
-    now = now or datetime.now(timezone.utc)
-    if not submission.is_file():
-        raise EnsembleError(f"找不到提交檔：{submission}")
-    sha = SL.file_sha256(submission)
-    failures: list[str] = []
-    warnings: list[str] = []
-    try:
-        dry = json.loads(dry_run_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise EnsembleError(f"無法讀取 Dry-run 報告 {dry_run_path}：{exc}") from exc
-    if not isinstance(dry, dict) or dry.get("tool") != DRY_RUN_TOOL:
-        failures.append(f"{dry_run_path} 不是 ensemble_submit dry-run 的報告")
-    else:
-        if dry.get("task") != mode:
-            failures.append(f"Dry-run 檢查的是 {dry.get('task')}，不是 {mode}")
-        if dry.get("sha256") != sha:
-            failures.append("Dry-run 檢查的不是這份檔案（SHA-256 不同）")
-        if dry.get("local_ids") or dry.get("partial"):
-            failures.append("Dry-run 用了 --local-ids 或 --partial，不是正式提交的格式檢查")
-        if dry.get("exit_ok") is not True:
-            failures.append("Dry-run 未通過（格式無效）")
-    if submission.name != OFFICIAL_NAMES[mode]:
-        warnings.append(f"檔名 {submission.name} 不是官方檔名 {OFFICIAL_NAMES[mode]}")
-
-    window = _window(now)
-    if window == "not_open":
-        failures.append(f"官方上傳尚未開放（{UPLOAD_OPENS.isoformat()} 起）")
-    elif window == "closed":
-        failures.append(f"已過上傳截止（{UPLOAD_DEADLINE.isoformat()}）")
-
-    ups = recorded_uploads(root, mode)
-    today = _tw_date(now)
-    used = len(_uploads_on(ups, today))
-    if used >= UPLOADS_PER_DAY:
-        failures.append(f"今天（台灣時間 {today}）已記錄 {used} 次上傳，達每日上限 {UPLOADS_PER_DAY}")
-    pending = _pending_checks(root, mode, ups, today)
-    if pending:
-        warnings.append(f"今天有 {len(pending)} 次通過的檢查還沒有 record-upload：若已在平台上傳，請先記錄，否則剩餘次數會算多")
-
-    cand = pipeline_evidence(mode, ensemble_manifest, sha, root, list(manifests))
-    if cand["binding_errors"]:
-        failures.append("本機證據與這份提交檔綁不起來：" + "；".join(cand["binding_errors"]))
-    if cand["wrong_partition"]:
-        failures.append(f"本機證據的題目屬於 {cand['partition']}；{mode} 的候選比較只能用 "
-                        f"{SELECTION_PARTITION[mode]}（企劃 §3.6.6 第 4 點、§4.2）")
-    final = ups[-1] if ups else None
-    comparison = compare_to_final(cand, final)
-    if final and final.get("sha256") == sha:
-        warnings.append("這份檔案與目前最後一次上傳相同：上傳不會改變計分版本，只會用掉一次額度")
-
-    kinds = SL.approval_kinds(root, mode, approval_id)
-    if kinds is None:
-        failures.append(f"{approval_id} 不是 {mode} 命名空間的使用者批准（本機 activity 找不到 human_approval_granted）")
-    else:
-        if APPROVE_UPLOAD not in kinds:
-            failures.append(f"{approval_id} 的 approves 不含 {APPROVE_UPLOAD}")
-        if comparison["lower"] and APPROVE_LOWER not in kinds:
-            failures.append(f"{comparison['reason']}；以最後一次上傳計分，批准須另含 {APPROVE_LOWER}")
-    reused = [u.get("submission_id") for u in ups if u.get("approval_id") == approval_id]
-    if reused:
-        failures.append(f"{approval_id} 已用於上傳 {reused[0]}；每次上傳須各自批准")
-
-    return {"tool": CHECK_TOOL, "ensemble_version": ENSEMBLE_VERSION, "check_id": new_event_id("UCK"),
-            "checked_at": _utc_iso(now), "checked_at_tw": now.astimezone(TW_TZ).isoformat(timespec="seconds"),
-            "task": mode, "submission": str(submission), "file_name": submission.name, "sha256": sha,
-            "dry_run": str(dry_run_path), "approval_id": approval_id,
-            "window": {"state": window, "opens": UPLOAD_OPENS.isoformat(), "deadline": UPLOAD_DEADLINE.isoformat()},
-            "quota": {"date_tw": today, "used": used, "limit": UPLOADS_PER_DAY, "pending_checks": pending},
-            "local_evidence": cand, "comparison": comparison, "failures": failures, "warnings": warnings,
-            "passed": not failures, "assumptions": list(ASSUMPTIONS),
-            "official_upload": "not_performed（本工具永不上傳；通過後由使用者在平台手動上傳，再 record-upload）"}
-
-
-def _check_official_score(score: float | None, ref: str | None) -> None:
-    if score is not None and (not math.isfinite(score) or not 0.0 <= score <= 1.0):
-        raise EnsembleError(f"官方 Public 分數必須介於 0 與 1：{score}")
-    if score is not None and not ref:
-        raise EnsembleError("記錄官方分數須附 --official-response-ref（平台回覆的截圖或原文）")
-    if ref and not Path(ref).is_file():
-        raise EnsembleError(f"找不到平台回覆檔：{ref}")
-
-
-def record_upload(root: Path, mode: str, submission: Path, check_path: Path, uploaded_at: str, *,
-                  public_score: float | None = None, response_ref: str | None = None, note: str | None = None,
-                  now: datetime | None = None) -> dict[str, Any]:
-    """
-    檢查只對它當時比較的「目前最後一版」有效：之後若已記錄了別的上傳，就必須重新檢查，
-    否則兩份候選檔各自對同一個舊版通過，就能不經 ``replace_final_lower`` 降級。
-    """
-    now = now or datetime.now(timezone.utc)
-    try:
-        check = json.loads(check_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise EnsembleError(f"無法讀取檢查報告 {check_path}：{exc}") from exc
-    if not isinstance(check, dict) or check.get("tool") != CHECK_TOOL:
-        raise EnsembleError(f"{check_path} 不是 upload-check 的報告")
-    if check.get("task") != mode:
-        raise EnsembleError(f"檢查報告是 {check.get('task')} 的，不是 {mode}")
-    if check.get("passed") is not True:
-        raise EnsembleError("這份檢查沒有通過，不能據此記錄上傳")
-    if not submission.is_file():
-        raise EnsembleError(f"找不到提交檔：{submission}")
-    sha = SL.file_sha256(submission)
-    if sha != check.get("sha256"):
-        raise EnsembleError("這份檔案不是通過檢查的那份（SHA-256 不同）")
-    ts = _parse_time(uploaded_at, "--uploaded-at")
-    checked = _parse_time(check.get("checked_at"), "檢查報告的 checked_at")
-    if ts < checked:
-        raise EnsembleError(f"上傳時間 {ts.isoformat()} 早於檢查時間 {checked.isoformat()}")
-    if ts > now + FUTURE_SKEW:
-        raise EnsembleError(f"上傳時間 {ts.isoformat()} 在未來")
-    if _tw_date(ts) != _tw_date(checked):
-        raise EnsembleError(f"檢查的額度是台灣時間 {_tw_date(checked)} 的，上傳在 {_tw_date(ts)}：請重新 upload-check")
-    if _window(ts) != "open":
-        raise EnsembleError(f"上傳時間 {ts.isoformat()} 不在官方上傳時段內")
-    ups = recorded_uploads(root, mode)
-    for u in ups:
-        if u.get("check_id") == check.get("check_id"):
-            raise EnsembleError(f"這次檢查已記錄過上傳 {u.get('submission_id')}")
-        if u.get("approval_id") == check.get("approval_id"):
-            raise EnsembleError(f"{check.get('approval_id')} 已用於上傳 {u.get('submission_id')}")
-    compared = (check.get("comparison") or {}).get("current_final")
-    final_now = ups[-1].get("submission_id") if ups else None
-    if final_now != compared:
-        raise EnsembleError(f"目前最後一次上傳已是 {final_now}，檢查時比較的是 {compared}：請重新 upload-check"
-                            "（若平台上其實先上傳了這份，請依上傳順序記錄）")
-    same_day = len(_uploads_on(ups, _tw_date(ts)))
-    if same_day >= UPLOADS_PER_DAY:
-        raise EnsembleError(f"台灣時間 {_tw_date(ts)} 已記錄 {same_day} 次上傳，達每日上限")
-    _check_official_score(public_score, response_ref)
-    ev = check.get("local_evidence") or {}
-    sid = new_event_id("SUB")
-    event = {"event_id": sid, "submission_id": sid, "actor": "claude", "uploaded_by": "user", "mode": mode,
-             "action": UPLOAD_ACTION, "task": mode, "file_name": submission.name, "sha256": sha,
-             "uploaded_at": _utc_iso(ts), "uploaded_at_tw": ts.astimezone(TW_TZ).isoformat(timespec="seconds"),
-             "upload_index_on_day": same_day + 1, "approval_id": check.get("approval_id"),
-             "check_id": check.get("check_id"), "check_ref": str(check_path),
-             "local_evidence": {k: ev.get(k) for k in ("ensemble_manifest", "run_ids", "selection_pred_files",
-                                                       "metric_version", "questions_hash", "partition", "n_questions",
-                                                       "scored_set_hash", "score", "comparable")},
-             "official_public_score": public_score, "official_response_ref": response_ref, "note": note}
-    if public_score is not None:
-        event["evidence_level"] = "Official"
-    res = EventStore(mode, project_root=root).append("submissions", event)
-    return {"tool": "ensemble_submit.record-upload", "status": res.status, **event}
-
-
-def record_score(root: Path, mode: str, submission_id: str, public_score: float, response_ref: str, *,
-                 correction: str | None = None) -> dict[str, Any]:
-    """補記平台回覆的 Public 分數（另追加一筆；已有分數時須附更正原因）。"""
-    if not any(u.get("submission_id") == submission_id for u in recorded_uploads(root, mode)):
-        raise EnsembleError(f"{mode} 沒有上傳紀錄 {submission_id}")
-    _check_official_score(public_score, response_ref)
-    events = SL.namespace_events(root, mode, "submissions")
-    has_score = any(e.get("submission_id") == submission_id and e.get("official_public_score") is not None
-                    for e in events if e.get("action") in (UPLOAD_ACTION, SCORE_ACTION))
-    if has_score and not correction:
-        raise EnsembleError(f"{submission_id} 已記錄官方分數；要更正請加 --correction 說明原因")
-    event = {"event_id": new_event_id("SUB"), "actor": "claude", "mode": mode, "action": SCORE_ACTION,
-             "submission_id": submission_id, "official_public_score": public_score,
-             "official_response_ref": response_ref, "correction": correction, "evidence_level": "Official"}
-    res = EventStore(mode, project_root=root).append("submissions", event)
-    return {"tool": "ensemble_submit.record-upload", "status": res.status, **event}
-
-
-def upload_status(root: Path, mode: str, *, now: datetime | None = None) -> dict[str, Any]:
-    """唯讀：今天已用／剩餘、目前計分版本、歷次 Public 分數、距截止時間。"""
-    now = now or datetime.now(timezone.utc)
-    ups = recorded_uploads(root, mode)
-    scores: dict[str, Any] = {u["submission_id"]: u.get("official_public_score") for u in ups}
-    for e in sorted(SL.namespace_events(root, mode, "submissions"), key=lambda e: str(e.get("timestamp"))):
-        if e.get("action") == SCORE_ACTION and e.get("submission_id") in scores:
-            scores[e["submission_id"]] = e.get("official_public_score")
-    history = [{"submission_id": u["submission_id"], "uploaded_at_tw": u.get("uploaded_at_tw"),
-                "file_name": u.get("file_name"), "sha256": u.get("sha256"),
-                "local_score": (u.get("local_evidence") or {}).get("score"),
-                "official_public_score": scores[u["submission_id"]]} for u in ups]
-    today = _tw_date(now)
-    used = len(_uploads_on(ups, today))
-    window = _window(now)
-    left = UPLOAD_DEADLINE - now
-    scored = [h for h in history if isinstance(h["official_public_score"], (int, float))]
-    return {"tool": "ensemble_submit.upload-status", "task": mode, "now_tw": now.astimezone(TW_TZ).isoformat(timespec="seconds"),
-            "window": window, "opens": UPLOAD_OPENS.isoformat(), "deadline": UPLOAD_DEADLINE.isoformat(),
-            "time_to_deadline": (f"{left.days} 天 {left.seconds // 3600} 小時" if left.total_seconds() > 0 else "已截止"),
-            "today_tw": today, "uploads_today": used,
-            "remaining_today": max(0, UPLOADS_PER_DAY - used) if window == "open" else 0,
-            "pending_checks_today": _pending_checks(root, mode, ups, today),
-            "current_final": history[-1] if history else None,
-            "best_public": max(scored, key=lambda h: h["official_public_score"]) if scored else None,
-            "history": history, "assumptions": list(ASSUMPTIONS),
-            "note": "最終分數取最後一次上傳（current_final），不是 best_public"}
+# --- 提交設定 ---------------------------------------------------------------
+SELECTION_PRED_NAME = "val_predictions.parquet"     # Run 目錄內「選模集」預測的預設檔名
 
 
 # --- CLI --------------------------------------------------------------------
@@ -806,7 +361,7 @@ def _write_submission(task: str, path: Path, rows: list[dict[str, str]]) -> None
 
 
 def _selection_snapshot(info: dict[str, Any], name: str) -> dict[str, Any]:
-    """Run 目錄輸入：記下此刻選模集預測的路徑與 SHA-256，upload-check 據此確認之後沒被重新評估換掉。"""
+    """Run 目錄輸入：在 manifest 記下此刻選模集預測的路徑與 SHA-256。"""
     if info["kind"] != "run_dir":
         return {"selection_pred_file": None, "selection_sha256": None}
     sel = Path(info["input"]) / name
@@ -845,30 +400,10 @@ def run_ensemble(args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
         "format_valid": dry["format_valid"], "issues": dry["issues"], "exit_ok": dry["exit_ok"],
         "local_ids": args.local_ids,
         "evidence_level": "L1",
-        "note": "集成是工程能力，不是研究結論；是否採用由作者以 score_local compare 判斷。格式檢查只到 L1（官方 Sample 11/04 發布）。"
-                "未上傳、未寫 submissions.jsonl",
+        "note": "依權重融合各輸入的預測並產生提交檔；格式檢查的結果見 dry_run.json。本工具不上傳。",
     }
     _write_json(out_dir / "ensemble_manifest.json", manifest)
     return manifest, dry["exit_ok"]
-
-
-def run_upload_check(args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    root = Path(args.project_root).resolve()
-    sub = Path(args.submission)
-    rep = upload_check(root, args.mode, sub, Path(args.dry_run),
-                       Path(args.ensemble_manifest) if args.ensemble_manifest else None, args.approval,
-                       manifests=args.questions_manifest)
-    out = Path(args.out) if args.out else \
-        sub.parent / f"upload_check_{rep['checked_at'].replace(':', '').replace('-', '').replace('.', '')}.json"
-    if out.exists():
-        raise EnsembleError(f"{out} 已存在，不覆寫")
-    _write_json(out, rep, exclusive=True)
-    rep["report"] = str(out)
-    EventStore(args.mode, project_root=root).log_activity(
-        "upload_check_passed" if rep["passed"] else "upload_check_blocked", check_id=rep["check_id"],
-        sha256=rep["sha256"], approval_id=args.approval, evidence_level="L1", evidence_ref=str(out),
-        summary=("通過，可由使用者手動上傳" if rep["passed"] else "未通過：" + "；".join(rep["failures"]))[:500])
-    return rep, rep["passed"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -890,86 +425,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--decode", choices=["argmax", "expected_score"], default="argmax", help="R2 解碼方式")
     p.add_argument("--r1-method", choices=["exp", "rrf"], default="exp", help="R1 名次融合方式")
     p.add_argument("--selection-pred-name", default=SELECTION_PRED_NAME,
-                   help="Run 目錄內選模集（R1＝validation、R2＝pilot）預測的檔名；其 SHA-256 記入 Manifest 供 upload-check 綁定")
+                   help="Run 目錄內選模集（R1＝validation、R2＝pilot）預測的檔名；其 SHA-256 記入 Manifest")
     p.add_argument("--out-dir", required=True)
-
-    p = sub.add_parser("dry-run", help="只檢查一份提交檔的格式")
-    fmt_opts(p)
-    p.add_argument("--submission", required=True)
-    p.add_argument("--out", help="報告寫到此檔（預設只印出）")
-
-    def ns_opts(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--mode", required=True, choices=["R1", "R2"], help="提交紀錄所屬命名空間（R1＝exp/t1、R2＝exp/t2）")
-        p.add_argument("--project-root", default=str(PROJECT_ROOT), help="讀寫紀錄的專案根目錄（測試用）")
-
-    p = sub.add_parser("upload-check", help="上傳前檢查 Dry-run、時段、每日額度、本機分數與批准（不上傳）")
-    ns_opts(p)
-    p.add_argument("--submission", required=True)
-    p.add_argument("--dry-run", required=True, help="這份檔案的 dry-run 報告（ensemble 的 dry_run.json 或 dry-run --out）")
-    p.add_argument("--ensemble-manifest", help="產生這份提交檔的 ensemble_manifest.json；沒有時本機分數比不出高低")
-    p.add_argument("--questions-manifest", action="append", default=[],
-                   help="data/splits 以外的出題 Manifest，用來查 questions_hash 所屬切分")
-    p.add_argument("--approval", required=True, help="批准 ID：approves 含 official_upload（較低時另含 replace_final_lower）")
-    p.add_argument("--out", help="檢查報告路徑（預設提交檔旁的 upload_check_<時間>.json）")
-
-    p = sub.add_parser("record-upload", help="使用者在平台上傳後記錄到 submissions.jsonl；--score-for 補記官方分數")
-    ns_opts(p)
-    p.add_argument("--submission")
-    p.add_argument("--check", help="通過的 upload-check 報告")
-    p.add_argument("--uploaded-at", help="平台顯示的上傳時間，ISO 8601 且帶時區")
-    p.add_argument("--score-for", metavar="SUBMISSION_ID", help="只補記這筆上傳的官方分數")
-    p.add_argument("--official-public-score", type=float)
-    p.add_argument("--official-response-ref", help="平台回覆的截圖或原文檔")
-    p.add_argument("--correction", help="已有分數時的更正原因")
-    p.add_argument("--note")
-
-    p = sub.add_parser("upload-status", help="唯讀：今日額度、目前計分版本、歷次 Public 分數")
-    ns_opts(p)
 
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "ensemble":
-            report, ok = run_ensemble(args)
-        elif args.cmd == "upload-check":
-            report, ok = run_upload_check(args)
-        elif args.cmd == "record-upload":
-            root = Path(args.project_root).resolve()
-            if args.score_for:
-                if args.submission or args.check or args.uploaded_at:
-                    raise EnsembleError("--score-for 只補記分數，不可同時給 --submission／--check／--uploaded-at")
-                if args.official_public_score is None:
-                    raise EnsembleError("--score-for 需要 --official-public-score")
-                report = record_score(root, args.mode, args.score_for, args.official_public_score,
-                                      args.official_response_ref, correction=args.correction)
-            else:
-                if not (args.submission and args.check and args.uploaded_at):
-                    raise EnsembleError("記錄上傳需要 --submission、--check、--uploaded-at（補記分數改用 --score-for）")
-                report = record_upload(root, args.mode, Path(args.submission), Path(args.check), args.uploaded_at,
-                                       public_score=args.official_public_score,
-                                       response_ref=args.official_response_ref, note=args.note)
-            ok = True
-        elif args.cmd == "upload-status":
-            report, ok = upload_status(Path(args.project_root).resolve(), args.mode), True
-        else:
-            if args.out and Path(args.out).exists():
-                same = Path(args.out).resolve() == Path(args.submission).resolve()
-                raise EnsembleError(f"--out {args.out} 已存在，不覆寫" + ("（它就是被檢查的提交檔）" if same else ""))
-            pools = load_candidate_pools(args.candidates) if args.candidates else None
-            try:
-                report = dry_run(args.task, Path(args.submission), candidate_pools=pools, local_ids=args.local_ids,
-                                 partial=args.partial, expect_rows=args.expect_rows)
-            except SL.ScoringError as exc:
-                raise EnsembleError(str(exc)) from exc
-            ok = report["exit_ok"]
-            if args.out:
-                _write_json(Path(args.out), report, exclusive=True)
+        report, ok = run_ensemble(args)
     except (EnsembleError, SL.ScoringError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return EXIT_INPUT
     print(json.dumps(report, ensure_ascii=False, indent=2))
     if not ok:
-        brief = ({"passed": False, "failures": report["failures"]} if args.cmd == "upload-check"
-                 else {"format_valid": False, "issues": report.get("issues", [])[:10]})
+        brief = {"format_valid": False, "issues": report.get("issues", [])[:10]}
         print(json.dumps(brief, ensure_ascii=False), file=sys.stderr)
         return EXIT_INVALID
     return 0

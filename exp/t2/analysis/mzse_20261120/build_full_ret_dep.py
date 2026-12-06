@@ -1,6 +1,6 @@
-"""P16X-lite v2。
+"""組裝全量棋局的部署版對手檢索特徵。
 全部 818,685 局（games_full）的對手檢索 34 欄改用「部署版」＝build_full_ret.dep_feats（R：E 對手嵌入對全部 Train 玩家×執色原型；OO：Ens3 對 Train＋Pilot 局對手方；排除查詢本人），
-與現行 X（SETSEOOEPALL）訓練 token、評估 token 同一定義。核對：b3 167,475 局的 34 欄對 oo_20261116/train_tokens_se_ooep_ALL 第 0～21、53～64 欄（每欄平均差、期望等級相關、top-1 等級互換率），
+與 X（SETSEOOEPALL）訓練 token、評估 token 同一定義。核對：b3 167,475 局的 34 欄對 oo_20261116/train_tokens_se_ooep_ALL 第 0～21、53～64 欄（每欄平均差、期望等級相關、top-1 等級互換率），
 門檻同 build_full_ret 的評估核對（每欄平均差 <1e-3、期望等級相關 >0.9999、top-1 互換 <0.5%；fp16 平手互換容許）。輸出 /mnt/aicup/mzse/full/ret_full_dep.npz（R＝818,685×34）。
 用法（H200 repo 根目錄、GPU）：python exp/t2/analysis/mzse_20261120/build_full_ret_dep.py"""
 import importlib.util, json, sys

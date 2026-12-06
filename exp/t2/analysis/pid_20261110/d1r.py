@@ -1,9 +1,9 @@
-"""R2-11/step-87（事前登錄 ACT-5651bc072cbd4abc）：D1r 學習式對手辨識。
+"""D1r 學習式對手辨識。
 在 Train 局上學「對手方比對 → 目標等級」：每局對手方嵌入對 Train 玩家×執色原型取前 50 名（排除目標本人的原型），
 特徵＝softmax(β20) 等級分布 10、top-1 cos、top-1 等級 one-hot 10、top-1 − top-2 cos、HD{0,1,≥2}×目標執色 6、log 手數 → 多類 LR（類別等權、L2，λ 以 Train 玩家分組 5 折選）。
 題目項目＝各局 log P(目標等級) 的平均再 log-softmax。輸出 item_D1r_<tag>.npz（l 6,000×10、l_test 800×10 與 LR 參數）。
 用法：python exp/t2/analysis/pid_20261110/d1r.py --tag C [--n-train 300000]"""
-import argparse, importlib.util, json
+import argparse, importlib.util
 from pathlib import Path
 import numpy as np, torch
 from scipy.special import logsumexp
@@ -22,7 +22,7 @@ J = load("pidj", OUT / "judge.py")
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--tag", required=True); ap.add_argument("--n-train", type=int, default=300000)
     ap.add_argument("--bank", default="train", help="原型庫的 partition（逗號分隔），例如 train,pilot；LR 一律只在 Train 局上擬合")
-    ap.add_argument("--fix", action="store_true", help="step-293：E 嵌入的讓子 ≥2 局換成還原重算版（hdfix emb_fix.npz；只限 --tag E）；輸出加 _hdr、存檔後即結束（不算描述性判定）")
+    ap.add_argument("--fix", action="store_true", help="E 嵌入中讓子 ≥2 的局改用重算版（需要 hdfix_20261117/emb_fix.npz，本程式庫未附；只限 --tag E），輸出檔名加 _hdr；最終流程未使用")
     ap.add_argument("--control", default="none", choices=["none", "nomatch", "shuffle"], help="對照：nomatch＝只留 HD×執色與手數；shuffle＝原型的等級隨機打亂")
     a = ap.parse_args()
     M = np.load(OUT / "meta.npz", allow_pickle=True)
@@ -33,7 +33,7 @@ def main():
     To = np.load(OUT / f"temb_{a.tag}_opp.npy").astype(np.float32)
     if a.fix:
         assert a.tag == "E"; zf = np.load("exp/t2/analysis/hdfix_20261117/emb_fix.npz"); Et[zf["idx"]] = zf["tgt"].astype(np.float32); Eo[zf["idx"]] = zf["opp"].astype(np.float32)
-        print("[step-293] E 嵌入還原", len(zf["idx"]), "局", flush=True)
+        print("[--fix] E 嵌入改用重算版", len(zf["idx"]), "局", flush=True)
     trm = part == parts.index("train"); bkm = np.isin(part, [parts.index(x) for x in a.bank.split(",")])
     P, PL, PC = [], [], []
     for c in (0, 1):

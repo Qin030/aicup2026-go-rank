@@ -1,8 +1,6 @@
-# R2-11/step-06：HumanSL 抽全部的手——與 configs/experiments/R2-11-extract-32.yaml 只差 positions_per_game（大於任何一局的手數，等於全取，沒有抽樣雜訊）。
-# 規則於任何結果之前登錄在 R2 activity：只用 Calibration CV 判定、Pilot 不評估。本檔的 Run 沒有正式分數、不寫 Registry。
+# HumanSL 抽全部的手——與 configs/experiments/R2-11-extract-32.yaml 只差 positions_per_game（大於任何一局的手數，等於全取，沒有抽樣雜訊）。
 
 experiment_id: R2-11
-step: step-01
 
 run:
   input: training

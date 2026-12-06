@@ -1,4 +1,4 @@
-"""評估集（Calibration 2,000 題＋Validation 4,000 題＝6,000 題）的題目資料與 Calibration 局表：只由第 5.1 節的切分、出題結果與官方訓練集（v1.0、v1.1）計算。
+"""評估集（Calibration 2,000 題＋Validation 4,000 題＝6,000 題）的題目資料與 Calibration 局表：只由玩家切分、出題結果與官方訓練集（v1.0、v1.1）計算。
 build 寫出三個檔（後續步驟固定從這些路徑讀）：
   exp/t2/runs/RUN-R2-04-decode-tta-20x256-s1/scores/calibration_partition_games.parquet
       Calibration 切分的全部棋局（欄位 source、row、game_id、player_id、rank、color；局序＝read_partition_games 的回讀順序，只留十級標籤的局）。

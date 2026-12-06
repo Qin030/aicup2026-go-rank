@@ -1,4 +1,4 @@
-"""R2-11/step-238（事前登錄見 activity）：OO 延伸三臂的隔離 token（筆電 GPU；輸出只含 Train〔A3 的庫含 Pilot 標籤，但輸出特徵只對 Train 查詢〕）。
+"""OO 延伸三臂的隔離 token（筆電 GPU；輸出只含 Train〔A3 的庫含 Pilot 標籤，但輸出特徵只對 Train 查詢〕）。
 A1 ooens：Ens3 嵌入的 OO；A2 oott：另加目標方對目標方 12 維；A3 oop：庫加 Pilot 局。用法：python exp/t2/analysis/oo_20261116/oo_ext.py"""
 import json, sys
 from pathlib import Path

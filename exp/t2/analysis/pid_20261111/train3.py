@@ -1,12 +1,11 @@
-"""R2-11/step-99：train.py 的複本，只多 --feats3（戰術摘要嵌入）；其餘與 E 相同。
-R2-11/step-86：單局玩家辨識編碼器（事前登錄見 exp/t2/activity.jsonl）。
+"""含選用戰術摘要嵌入的單局玩家辨識編碼器。
 只用 Train 切分的目標方棋局訓練：Transformer 讀整局雙方落子（落點＋是誰的手＋手數＋目標方執色），
 目標方各手的輸出平均 → 256 維 L2 正規化嵌入；CosFace（s 30、m 0.25）對 5,606 位 Train 玩家分類（類別＝玩家，不分執色，
 讓同一人黑白兩色靠近）。隨機 D4 對稱增強。
 早停只看 Pilot（玩家不在 Train、也不在融合評估集）：每位玩家同色兩組各 10 局的最近鄰 top-1（同色）＋
 另一色 10 局（跨色）的最近鄰 top-1，取平均。另記 Train 保留局（每 20 局取 1）的單局封閉集 top-1／top-5。
 結束後以 8 個對稱平均嵌入全部 100 萬局（目標方與對手方各一）與測試 10,000 局（雙方）。
-用法：python exp/t2/analysis/pid_20261110/train.py --tag A [--d 384 --layers 8 --lr 5e-4 --epochs 30]"""
+用法：python exp/t2/analysis/pid_20261111/train3.py --tag A [--d 384 --layers 8 --lr 5e-4 --epochs 30]"""
 import argparse, json, math, time
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
@@ -39,7 +38,7 @@ class Enc(nn.Module):
         self.tr = nn.TransformerEncoder(lay, layers, enable_nested_tensor=False)
         self.norm = nn.LayerNorm(d); self.head = nn.Sequential(nn.Linear(d, d), nn.GELU(), nn.Linear(d, out))
         self.register_buffer("ar", torch.arange(L), persistent=False)
-        # step-99：戰術摘要（prep3 的 moves3.npz）。放在最後建立，原有模組的初始化順序與 E 相同
+        # 戰術摘要（prep3 的 moves3.npz）。放在最後建立，保留其他模組的初始化順序
         self.ext3 = nn.ModuleList([nn.Embedding(int(c), d) for c in ext3_cards])
 
     def forward(self, pos, who, col, ext=None):
@@ -65,9 +64,9 @@ def main():
     ap.add_argument("--m-warm", type=float, default=0.0, help="margin 由 0 線性升到 0.25 的 epoch 數（0＝一開始就 0.25）")
     ap.add_argument("--scale", type=float, default=30.0)
     ap.add_argument("--feats", default="", help="盤面感知特徵檔（prep2 的 moves2.npz）")
-    ap.add_argument("--feats3", default="", help="step-99 戰術摘要特徵檔（prep3 的 moves3.npz）；須同時給 --feats")
+    ap.add_argument("--feats3", default="", help="戰術摘要特徵檔（prep3.py 的 moves3.npz）；須同時給 --feats")
     ap.add_argument("--train-parts", default="train", help="訓練類別來源 partition（逗號分隔），例如 train,pilot")
-    ap.add_argument("--exclude-fold", type=int, default=-1, help="step-243：排除 SET 玩家折 f 的全部玩家（類別與訓練局皆不含）；-1＝舊行為")
+    ap.add_argument("--exclude-fold", type=int, default=-1, help="排除 Set Transformer 玩家折 f 的全部玩家（類別與訓練局皆不含）；-1＝不排除")
     ap.add_argument("--fold-file", default="player_fold.npy", help="玩家編號→折號（0～4；-1＝不在任何折）")
     ap.add_argument("--select", default="select", help="選最佳檢查點的指標：select（Pilot 開放集，預設）或 closed_top1（Train 保留局封閉集，供 D1）")
     a = ap.parse_args()

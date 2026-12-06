@@ -1,9 +1,8 @@
-"""R2-11/step-30：KataGo HumanSL（b18c384nbt-humanv0.ckpt，APR-20261107-06）的 PyTorch 推論工具。
+"""KataGo HumanSL（b18c384nbt-humanv0.ckpt）的 PyTorch 推論工具。
 用 KataGo v1.18.2 的 python/（exp/t2/katago/src-v1.18.2/python）建盤面特徵與 SGF metadata；
 profile 與 C++ 的 SGFMetadata::makeBasicRankProfile 相同（來源可換：KGS／TYGEM／FOX…）。"""
 import datetime, sys
 from pathlib import Path
-import numpy as np, torch
 KG = Path(__file__).resolve().parents[2] / "katago"
 sys.path.insert(0, str(KG / "src-v1.18.2" / "python"))
 from katago.train.load_model import load_model                       # noqa: E402
@@ -31,10 +30,6 @@ def load(device: str):
     return model
 
 
-def features(model) -> Features:
-    return Features(model.config, 19)
-
-
 def positions(moves, color: str, feats: Features, komi: float = 6.5, turns=None):
     """moves：[(color 'b'/'w', (x, y) or None)]（SGF 座標：x 由左、y 由上）。回傳目標執色每手落子前的
     (bin_input, global_input, 下一手的 policy 索引, 下一手玩家)；pass 不計。``turns``：只取這些手序（0 起算，
@@ -54,25 +49,3 @@ def positions(moves, color: str, feats: Features, komi: float = 6.5, turns=None)
             return out, False
         gs.play(pla, loc)
     return out, True
-
-
-def policies(model, pos, metas, device, batch=256):
-    """pos：positions() 的輸出；metas：SGFMetadata 清單。回傳 (len(metas), len(pos)) 的實際落子 log 機率。"""
-    out = np.zeros((len(metas), len(pos)))
-    if not pos:
-        return out
-    bins = torch.tensor(np.stack([p[0] for p in pos]), dtype=torch.float32, device=device)
-    globs = torch.tensor(np.stack([p[1] for p in pos]), dtype=torch.float32, device=device)
-    idx = torch.tensor([p[2] for p in pos], device=device)
-    plas = [p[3] for p in pos]
-    occupied = (bins[:, 1] + bins[:, 2]).reshape(len(pos), 361) > 0       # 特徵第 1、2 層＝輪到者、對方的子
-    with torch.no_grad():
-        for mi, m in enumerate(metas):
-            meta = torch.tensor(np.stack([m.get_metadata_row(nextPlayer=pl, boardArea=361) for pl in plas]), dtype=torch.float32, device=device)
-            for s in range(0, len(pos), batch):
-                o = model.postprocess_output(model(bins[s:s + batch], globs[s:s + batch], input_meta=meta[s:s + batch]))
-                logits = o[0][0][:, 0, :].float()                                 # 主輸出頭的 policy 0（人類走子）
-                logits[:, :361] = logits[:, :361].masked_fill(occupied[s:s + batch], float("-inf"))   # 同 C++：有子的點不合法
-                lp = torch.log_softmax(logits, dim=1).gather(1, idx[s:s + batch, None])[:, 0]
-                out[mi, s:s + batch] = np.maximum(lp.cpu().numpy(), np.log(1e-6))
-    return out

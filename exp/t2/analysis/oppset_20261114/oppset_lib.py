@@ -1,5 +1,5 @@
-"""R2-11/step-146 OPPSET 共用模型：POOL（逐局 MLP＋mean/std）、SET（Set Transformer＋對手 cosine 注意力偏置）、SETNC（SET 無 cosine 偏置）。
-輸入：x (B,L,50) 標準化 token、m (B,L) 遮罩、e (B,L,256) 對手 E 嵌入（L2 正規化後只用於 cosine）、nh (B,4) N one-hot。輸出十級 logits。"""
+"""OPPSET 共用模型：POOL（逐局 MLP＋mean/std）、SET（Set Transformer＋對手 cosine 注意力偏置）、SETNC（SET 無 cosine 偏置）。
+輸入：x (B,L,d_in) 標準化 token（d_in 預設 50；最終流程的 token 為 92 欄）、m (B,L) 遮罩、e (B,L,256) 對手 E 嵌入（L2 正規化後只用於 cosine）、nh (B,4) N one-hot。輸出十級 logits。"""
 import torch
 import torch.nn as nn
 import torch.nn.functional as TF
@@ -63,7 +63,7 @@ def make(arm, d_in=D_IN):
 
 
 class OE3Net(SetNet):
-    """R2-11/step-273：共用主幹三頭——十級頭（全部題包）＋奇數位置頭（D、B、1D、3D、5D 題包）＋偶數位置頭（C、A、2D、4D、6D 題包）。
+    """共用主幹三頭——十級頭（全部題包）＋奇數位置頭（D、B、1D、3D、5D 題包）＋偶數位置頭（C、A、2D、4D、6D 題包）。
     forward 回傳交錯 logits：索引 0,2,4,6,8 取奇數位置頭、1,3,5,7,9 取偶數位置頭（只供 p̃ 在同奇偶內重分配；跨奇偶的相對大小無意義）。訓練用 loss3。"""
     O, E = [0, 2, 4, 6, 8], [1, 3, 5, 7, 9]
 
@@ -91,7 +91,7 @@ class OE3Net(SetNet):
 
 
 class RefineNet(SetNet):
-    """R2-11/step-276：第一輪十級機率經 fb＝Linear(10,W)（初始化 0）加回每局輸入表徵
+    """第一輪十級機率經 fb＝Linear(10,W)（初始化 0）加回每局輸入表徵
     再過同一組 blocks、norm、head（共用權重）得第二輪；訓練 loss＝CE(第一輪)＋CE(第二輪)，推論與 dev 早停用第二輪。"""
 
     def __init__(self, use_cos=True, d_in=D_IN):
@@ -116,7 +116,7 @@ class RefineNet(SetNet):
 
 
 class WPoolSetNet(SetNet):
-    """R2-11/step-278：殘差加權統計池化。
+    """殘差加權統計池化。
     a_i＝0.5/N＋0.5·softmax(score(h_i))（遮罩內），加權 mean／std 取代等權 mean／std；score＝Linear(W,1) 初始化 0（此時與 SetNet 逐值相同）。"""
 
     def __init__(self, use_cos=True, d_in=D_IN):
@@ -136,7 +136,7 @@ class WPoolSetNet(SetNet):
 
 
 class CovSetNet(SetNet):
-    """R2-11/step-279：固定投影 covariance 支路。標準化 token x 經固定正交投影 P（d_in×8，種子 20261118）得 z
+    """固定投影 covariance 支路。標準化 token x 經固定正交投影 P（d_in×8，種子 20261118）得 z
     題內（遮罩）共變異的 28 個上三角非對角元素乘收縮 N/(N+5) 後，與原 mean/std 池化一起進分類頭（分類頭第一層輸入 2W+4+28）。
     shuffle＝對照：第 j 維在題內有效局上循環位移 j（破壞跨維配對、保留各維分布）。"""
     K = 8
@@ -170,7 +170,7 @@ def make_oe3(arm, d_in=D_IN):
 
 
 class OrdHead(nn.Module):
-    """R2-11/step-226：序數區間頭。輸出 log P(k)（已正規化）。mode：free（自由寬度、全域 σ）、prior（寬度向段級表 3:3:3:1:1:1:1:1 收縮、全域 σ）、
+    """序數區間頭。輸出 log P(k)（已正規化）。mode：free（自由寬度、全域 σ）、prior（寬度向段級表 3:3:3:1:1:1:1:1 收縮、全域 σ）、
     het（同 prior，σ 由題包表示輸出）。σ_q²＝a²＋b²/N；門檻 θ1＝0、內部 8 段寬度＝14·softmax(v)；ordered logit。"""
     PRIOR = [3.0, 3.0, 3.0, 1.0, 1.0, 1.0, 1.0, 1.0]
 
@@ -207,7 +207,7 @@ def make_ord(arm, mode, d_in=D_IN):
 
 
 class AuxHead(nn.Module):
-    """R2-11/step-228：保留十類 CE 頭（forward 只回傳 CE logits），另加輔助頭以區間截斷 ordered logit 學段級尺度。mode：true（真實間距）、unif（等距）。"""
+    """保留十類 CE 頭（forward 只回傳 CE logits），另加輔助頭以區間截斷 ordered logit 學段級尺度。mode：true（真實間距）、unif（等距）。"""
     BOUNDS = {"true": [(-11.5, -8.5), (-8.5, -5.5), (-5.5, -2.5), (-2.5, 0.5)] + [(k - 0.5, k + 0.5) for k in range(1, 7)],
               "unif": [(k - 0.5, k + 0.5) for k in range(10)]}
 
@@ -236,13 +236,13 @@ SOFT_CENTERS = {"true": [-10.0, -7.0, -4.0, -1.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
 
 
 def soft_targets(mode, eps=0.05, s2=8.0):
-    """step-229：固定軟標籤矩陣 T[y, k]；本類 1−eps，其餘 eps 依 exp(−(c_k−c_y)²/s2) 分給非真類。"""
+    """固定軟標籤矩陣 T[y, k]；本類 1−eps，其餘 eps 依 exp(−(c_k−c_y)²/s2) 分給非真類。"""
     c = torch.tensor(SOFT_CENTERS[mode]); w = torch.exp(-(c[None] - c[:, None]) ** 2 / s2); w.fill_diagonal_(0)
     return (1 - eps) * torch.eye(10) + eps * w / w.sum(1, keepdim=True)
 
 
 class KDHead(nn.Module):
-    """R2-11/step-288：保留十類 CE 頭（forward 只回傳 CE logits），另加零初始化線性二元頭 s＝a·r＋b
+    """保留十類 CE 頭（forward 只回傳 CE logits），另加零初始化線性二元頭 s＝a·r＋b
     r＝[池化 mean、std、N one-hot]（與 CE 頭同一輸入），只供訓練損失 λ·BCE(s, t)。線性層在 fork_rng 內建立：
     不消耗主亂數流，主幹初始化、dropout 與無此頭的 SET 相同。"""
 

@@ -1,4 +1,4 @@
-"""訓練集稽核：Schema、去重、同盤雙視角、Metadata 洩漏（PROJECT_PLAN.md §3.2）。
+"""訓練集稽核：Schema、去重、同盤雙視角、Metadata 洩漏。
 
 R1、R2 共用同一份訓練集，所以稽核只做一次、兩題共用結論：
 
@@ -10,8 +10,8 @@ R1、R2 共用同一份訓練集，所以稽核只做一次、兩題共用結論
   兩者都意味著切分時必須**整組放同一側**，否則 Train／Validation 會共用同一盤棋。
 * **洩漏**：Root 裡的 ``PB/PW/BR/WR`` 等、未審查的 Root 屬性、SGF 內文出現 ``player_id``。
 
-輸出只含計數、雜湊與 ``(source, row, game_id)`` 定位，**不含棋譜內容**（§5.5 不得保存受限棋譜）。
-這裡只產生診斷，不決定切分；切分見 W1-D02-03。
+輸出只含計數、雜湊與 ``(source, row, game_id)`` 定位，**不含棋譜內容**。
+這裡只產生診斷，不決定切分；切分由 ``src/common/split.py`` 處理。
 """
 
 from __future__ import annotations
@@ -34,11 +34,11 @@ FORMAT_METADATA_KEYS = frozenset({"GM", "FF", "CA", "AP", "ST"})
 # 這些不參與手順去重，只另外計數，避免把巧合誤判成重複。
 DEFAULT_MIN_MOVES_FOR_DEDUP = 10
 
-# 官方測試題每題局數（官網資料說明，`docs/official_spec_audit.md` §3）：5／10／15／20 盤各 100 題。
-# 玩家局數不足 N 時抽不出該題型。原企劃 §3.2 的 N={5,7,20} 已依 APR-20261013-02 改用官方形狀。
+# 官方測試題每題局數（官網資料說明）：5／10／15／20 盤各 100 題。
+# 玩家局數不足 N 時抽不出該題型。
 GAMES_PER_PLAYER_THRESHOLDS = (5, 10, 15, 20)
 
-# 官方 R1 候選庫每人 100 盤、只收執黑（同上 §3）。本機模擬池需要「候選 100 盤＋查詢 N 盤」皆不重複的執黑棋局。
+# 官方 R1 候選庫每人 100 盤、只收執黑。本機模擬池需要「候選 100 盤＋查詢 N 盤」皆不重複的執黑棋局。
 R1_CANDIDATE_GAMES_PER_PLAYER = 100
 
 # player_id 太短時做子字串比對會大量誤報（例如 "a1" 出現在座標裡）。
@@ -251,14 +251,14 @@ class TrainAuditor:
                 "dual_view", "dual_view_same_player", "same_view_duplicate",
                 "same_view_conflicting_player", "same_view_conflicting_rank", "cross_file")},
             "examples": dict(examples),
-            "split_requirement": "同一 move_sequence 群組的所有列必須切到同一側（W1-D02-03）",
+            "split_requirement": "同一 move_sequence 群組的所有列必須切到同一側",
         }
 
     # -- 統計 -----------------------------------------------------------------
     def _player_report(self) -> dict[str, Any]:
         rows_per_player: Counter[str] = Counter()
         parsed_per_player: Counter[str] = Counter()
-        # 題型門檻只能用**不同且可解析**的棋局計算：§3.2 明文禁止重用同盤充數。
+        # 題型門檻只能用**不同且可解析**的棋局計算，不能重用同盤充數。
         distinct: dict[str, set[str]] = defaultdict(set)
         # 分執色：R2 一題的棋局全同一執色、R1 只用執黑（官方題目形狀），所以門檻要按執色各算一次。
         distinct_by_color: dict[str, dict[str, set[str]]] = {c: defaultdict(set) for c in COLORS}

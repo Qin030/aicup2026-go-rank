@@ -1,4 +1,4 @@
-"""R2-11/step-301（事前登錄 ACT-c17c4bcefdcc4848）部署準備：評估端 token eval_tokens_se_ooep_ALL.npz（92 欄＝eval_tokens_se_ooep 65＋T 23＋R 4；只留筆電）。
+"""組裝評估端 token eval_tokens_se_ooep_ALL.npz（92 欄＝eval_tokens_se_ooep 65＋T 23＋R 4；只留筆電）。
 列序＝allp_20261119/seq_rows.npz（c 48,680／v 50,000／t 10,000）＝eval_tokens_se_ooep 的 Xc／Xv／Xt。
 T 23 欄同 traj_20261119/gate295.py tokens()：CH 9（全部局）＋LV 4×〔HD0〕＋LV 4×〔HD1 黑〕＋LV 4×〔HD1 白〕＋旗標 is_hd1、is_hd2；HD≥2 無 LV；NaN→0。
 來源：traj_eval/traj_eval_{0,1}.parquet（HD≥1）＋traj_eval/traj_eval_hd0_{0,1}.parquet（HD0，komi 6.5）；R 4 欄＝oo_20261116/eval_tokens_se_ooepR 的第 65～68 欄。

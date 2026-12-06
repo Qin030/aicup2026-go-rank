@@ -1,6 +1,6 @@
 """權威事件紀錄：單一 Writer、追加式、跨機去重。
 
-依 PROJECT_PLAN.md §2.3 / §7.2：
+事件存取規則：
   * 任務狀態、活動紀錄、模型數值、提交紀錄在**事件發生時**寫入。
   * 歷史 JSONL 事件**只能追加**，不得覆寫舊分數。
   * 跨機匯入時按 ``event_id`` 去重；遇相同 ID 不同內容**隔離衝突**。
@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 # --- 命名空間 ---------------------------------------------------------------
-# W1 工程紀錄與各任務研究紀錄分開，互不污染（§2.3）。
+# 各命名空間的紀錄分開存放，互不混用。
 NAMESPACES = {
     "W1": "common/week1",
     "R1": "t1",
@@ -33,16 +33,16 @@ NAMESPACES = {
 }
 
 # --- 受控字彙 ---------------------------------------------------------------
-# 工作狀態與驗收狀態是**兩個分開的欄位**（§0.4），不可互相替代。
+# 工作狀態與驗收狀態是**兩個分開的欄位**，不可互相替代。
 TASK_STATUSES = frozenset(
     {"not_started", "in_progress", "review_pending", "completed", "blocked", "failed"}
 )
 VERIFICATION_STATUSES = frozenset({"PASS", "WARN", "FAIL", "UNVERIFIED"})
 EVIDENCE_LEVELS = frozenset({"L0", "L1", "L2", "L3", "Official", "mock", "example_only"})
-# registry 只收**真實評估**的模型數值（§2.3：真正完成該次評估並有對應預測及版本證據後）。
+# registry 只收**真實評估**的模型數值。
 # L0/L1 是骨架與合成測試，mock/example_only 更不用說——都不是模型績效。
 REGISTRY_EVIDENCE = frozenset({"L2", "L3", "Official"})
-# §2.4：所有實驗都要記這些來源欄位；來源未知時填 null 並標原因，不編造。
+# 實驗事件使用這些來源欄位；來源未知時填 null 並標明原因。
 REGISTRY_PROVENANCE_KEYS = (
     "run_id", "metric_version", "data_hash", "split_hash", "config_hash", "seed",
 )
@@ -55,7 +55,7 @@ EVENT_SCOPED_KEYS = frozenset({
 
 ACTIVITY_REQUIRED = ("event_id", "timestamp", "source_host", "actor", "mode", "action")
 
-# 錯誤的「已解決」以**另一筆追加事件**表示，絕不改寫原錯誤事件（§2.3 只能追加）。
+# 錯誤的「已解決」以**另一筆追加事件**表示，絕不改寫原錯誤事件。
 # 解決事件的 action 本身含 "error"，判定錯誤事件時必須排除它，否則每次解決都會產生一筆新的「錯誤」。
 ERROR_RESOLVED_ACTION = "error_resolved"
 ERROR_RESOLVED_REQUIRED = ("resolves_event_id", "resolution", "evidence_ref")
@@ -95,7 +95,7 @@ class AppendResult:
 
 @dataclass
 class ImportReceipt:
-    """多機 activity.partial.jsonl 匯入收據（§4.3）。"""
+    """多機 activity.partial.jsonl 匯入收據。"""
 
     source: str
     total: int = 0
@@ -144,7 +144,7 @@ def _parse_ts(value: Any) -> datetime | None:
 def _strictly_after(ts: str, existing: list[dict[str, Any]]) -> str:
     """``ts`` 不晚於事件流中已有的最大時間戳時，改為「最大值＋1 毫秒」；否則原樣回傳。
 
-    WSL2 的牆鐘在負載下會往回跳（實測約每 32 秒退 0.85 秒，CR-20261018-02）：不夾住的話，
+    系統牆鐘可能往回跳；若不限制時間戳，
     1 秒內連續寫入的兩筆事件可能時間戳倒退，``rebuild_task_states`` 依時間戳排序就會重建出錯的狀態。
     """
     latest = max((t for t in (_parse_ts(e.get("timestamp")) for e in existing) if t is not None), default=None)
@@ -266,7 +266,7 @@ class EventStore:
                 f"非法證據層級 {lvl!r}；合法值：{sorted(EVIDENCE_LEVELS)}"
             )
 
-        # 只有真實評估結果能進 registry（§2.3／§7.2）。
+        # 只有真實評估結果能進 registry。
         if stream == "registry":
             if lvl not in REGISTRY_EVIDENCE:
                 raise EventStoreError(
@@ -278,17 +278,17 @@ class EventStore:
             missing_prov = [k for k in REGISTRY_PROVENANCE_KEYS if k not in event]
             if missing_prov:
                 raise EventStoreError(
-                    f"registry 事件缺少來源欄位 {missing_prov}（§2.4）。"
+                    f"registry 事件缺少來源欄位 {missing_prov}。"
                     "這些欄位必須存在；確實未知時填 null 並在 provenance_note 說明原因，不得省略。"
                 )
             nulls = [k for k in REGISTRY_PROVENANCE_KEYS if event.get(k) is None]
             if nulls and not event.get("provenance_note"):
                 raise EventStoreError(
-                    f"registry 事件的 {nulls} 為 null，必須在 provenance_note 說明原因（§2.4："
-                    "來源未知時填 null 並標原因，不編造 Hash）"
+                    f"registry 事件的 {nulls} 為 null，必須在 provenance_note 說明原因"
+                    "（來源未知時填 null 並標原因，不編造 Hash）"
                 )
 
-        # 標成 completed 必須同時有驗收證據（§0.4：符合層級且附證據才算完成）。
+        # 標成 completed 必須同時有驗收證據。
         if stream == "tasks" and event["status"] == "completed":
             if event.get("verification_status") != "PASS":
                 raise EventStoreError(
@@ -445,7 +445,7 @@ class EventStore:
         return _read_jsonl(self.stream_path(stream))
 
     def rebuild_task_states(self) -> dict[str, dict[str, Any]]:
-        """從追加式事件重建每個 Task 的現況（§2.3：摘要只能從來源重建）。"""
+        """從追加式事件重建每個 Task 的現況。"""
         states: dict[str, dict[str, Any]] = {}
         # 穩定排序：主鍵是時間戳，同時間戳則**保留追加順序**。本機寫入的時間戳嚴格遞增（``_strictly_after``），
         # 所以牆鐘往回跳也不會讓同一台電腦先後寫的事件顛倒；跨機匯入的事件保留原時間戳。
@@ -481,7 +481,7 @@ class EventStore:
             if ctid:
                 if ctid not in cur["claude_task_ids"]:
                     cur["claude_task_ids"].append(ctid)
-                # §5.4：映射的鍵是 (claude_session_id, claude_task_id)，不是單獨的 task_id。
+                # 映射的鍵是 (claude_session_id, claude_task_id)，不是單獨的 task_id。
                 pair = {"claude_session_id": ev.get("claude_session_id"),
                         "claude_task_id": ctid}
                 if pair not in cur["claude_task_mappings"]:
@@ -496,30 +496,7 @@ class EventStore:
             )
         return states
 
-    def resolve_claude_task_id(
-        self, claude_task_id: str, claude_session_id: str | None = None
-    ) -> list[str]:
-        """(claude_session_id, claude_task_id) → 專案 Task ID（§5.4）。
-
-        ``claude_task_id`` 絕不等於專案 Task ID，而且**同一個 task_id 可能在不同
-        session 被重複使用**；只比對 task_id 會把舊 Task 的舊審查證據套到新工作上。
-        傳入 ``claude_session_id`` 時只接受同時匹配的映射；建立映射時沒記
-        session id 的舊資料**不會**被匹配（fail-closed）。
-        """
-        hits = []
-        for tid, st in self.rebuild_task_states().items():
-            if claude_session_id is None:
-                if claude_task_id in st["claude_task_ids"]:
-                    hits.append(tid)
-                continue
-            for m in st.get("claude_task_mappings", []):
-                if (m.get("claude_task_id") == claude_task_id
-                        and m.get("claude_session_id") == claude_session_id):
-                    hits.append(tid)
-                    break
-        return hits
-
-    # -- 從權威事件重建摘要（§2.3：摘要只能從來源重建，不可手動改寫） --
+    # -- 從權威事件重建摘要 --
     def rebuild_snapshot(self) -> dict[str, Any]:
         """產生 progress_snapshot 的內容。純函式性質：同樣的事件得同樣的快照。"""
         tasks = self.rebuild_task_states()

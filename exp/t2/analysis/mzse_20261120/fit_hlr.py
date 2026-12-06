@@ -1,4 +1,4 @@
-"""P16EPALL 擴大重訓（APR-20261120-02）前置：重現 export_tokens.py 的單局 HumanSL LR（d_raw 用；b3 Train 自己方 9 profile＋log 手數、rng 20261112 的玩家 5 折選 λ），
+"""擬合 export_tokens.py 的單局 HumanSL LR（d_raw 用；b3 Train 自己方 9 profile＋log 手數、rng 20261112 的玩家 5 折選 λ），
 輸出 mzse_20261120/hlr.npz（Wh、mu_h、sd_h、lam），並核對 b3 的 d_raw＝train_tokens_se_ooep_ALL 第 49 欄。用法（筆電 repo 根目錄）：python exp/t2/analysis/mzse_20261120/fit_hlr.py"""
 import importlib.util, json, sys
 from pathlib import Path

@@ -1,10 +1,9 @@
-"""SGF 解析（PROJECT_PLAN.md §3.2「SGF 必測」）。R1、R2、Joint 共用唯一一份。
+"""SGF 解析。R1、R2、Joint 共用唯一一份。
 
 座標約定（全專案唯一）：``Point = (x, y)``，SGF 原生方向——
 ``x`` 為欄、由左至右；``y`` 為列、**由上至下**；兩者皆 0..18。
 所以 ``"aa" -> (0, 0)``、``"pd" -> (15, 3)``、``"ss" -> (18, 18)``。
-盤面陣列一律 ``board[y][x]``。官方教學碼的兩種方向（R1、R2 不同）由
-``board.to_official_r1_plane()``／``to_official_r2_plane()`` 轉換，**不在這裡混用**。
+盤面陣列一律 ``board[y][x]``；呼叫端須依模型的輸入約定轉換方向。
 
 設計：
 
@@ -12,7 +11,7 @@
 * ``parse_sgf()`` **永不拋例外**：批次處理時單局壞檔不能拖垮整批（錯誤隔離），
   失敗以 ``ParseResult.error_kind`` 回報，供 dataset_audit 統計解析失敗率。
 * Metadata 預設只放行白名單（``SAFE_METADATA_KEYS``）。``PB/PW/BR/WR`` 等會洩漏身份或
-  棋力（§3.2）；白名單是 fail-closed——未審過的新欄位不會自動變成特徵。
+  棋力；白名單是 fail-closed——未審過的新欄位不會自動變成特徵。
 """
 
 from __future__ import annotations
@@ -29,9 +28,9 @@ Color = Literal["b", "w"]
 Point = tuple[int, int]
 
 # 可作為模型輸入的 Root 屬性。其餘一律視為未審查，不得預設進特徵。
-# HD（讓子數）：官方訓練集 v1.1 起每盤都有（CR-20261103-01，`APR-20261103-02`）；不含身份資訊。
+# HD（讓子數）：官方訓練集 v1.1 起每盤都有；不含身份資訊。
 SAFE_METADATA_KEYS = frozenset({"SZ", "HA", "HD", "KM", "RU"})
-# 已知會洩漏身份或棋力的屬性（§3.2 明列 PB/PW/BR/WR；BT/WT 為隊伍）。只用於標示與稽核。
+# 已知會洩漏身份或棋力的屬性。只用於標示與稽核。
 LEAKY_METADATA_KEYS = frozenset({"PB", "PW", "BR", "WR", "BT", "WT"})
 
 ErrorKind = Literal["syntax", "unsupported_size", "bad_move", "bad_setup"]
@@ -87,25 +86,6 @@ class ParseResult:
     @property
     def ok(self) -> bool:
         return self.game is not None
-
-
-def sgf_to_point(coord: str, size: int = BOARD_SIZE) -> Point | None:
-    """``"pd" -> (15, 3)``；空字串或 FF3 的 ``"tt"``（19 路）為 Pass 回 None。越界拋 ValueError。"""
-    if coord == "" or (size <= 19 and coord == "tt"):
-        return None
-    if len(coord) != 2:
-        raise ValueError(f"SGF 座標長度必須為 2：{coord!r}")
-    x, y = ord(coord[0]) - ord("a"), ord(coord[1]) - ord("a")
-    if not (0 <= x < size and 0 <= y < size):
-        raise ValueError(f"SGF 座標越界：{coord!r} -> ({x}, {y})，盤面 {size} 路")
-    return (x, y)
-
-
-def point_to_sgf(point: Point | None) -> str:
-    if point is None:
-        return ""
-    x, y = point
-    return chr(ord("a") + x) + chr(ord("a") + y)
 
 
 def _from_sgfmill(rc: tuple[int, int], size: int) -> Point:

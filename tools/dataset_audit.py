@@ -1,63 +1,44 @@
 #!/usr/bin/env python3
-"""資料稽核入口（PROJECT_PLAN.md §3.2、§7.1）。12 個公開工具入口之一（P0）。
+"""資料稽核、玩家切分與本機出題的命令列入口。
 
 子指令：
   * ``audit-train``：訓練集 Schema、解析失敗率、去重、同盤雙視角、Metadata 洩漏。
   * ``make-split``：以玩家為單位的 Train／Pilot／Calibration／Validation／Holdout 切分與 Manifest。
-  * ``make-questions``：依官方題型從某一個切分出本機評估題（``src/common/questions.py``，W1-D04-12）。
-  * ``make-sample``：依等級以種子抽玩家，輸出真實小樣本子集（玩家整批帶走；W1-D05-03），供切分與出題快速跑通。
-  * ``eda``：依等級彙整每局手數、每位玩家局數與執色比例、SGF Root 屬性／擺子／Pass、首手分布，另可加切分 × 等級（HO-06，W1-D08-03）。
-
-**目前驗證層級**：``audit-train`` 已在官方訓練集全量跑通（**L2**，2026-10-13，W1-D04-04，報告 ``docs/dataset_audit.md``）；
-``make-split`` 仍為 L1（合成 CSV／SGF），真實切分待作者決定比例。
+  * ``make-questions``：依官方題型從某一個切分出本機評估題（``src/common/questions.py``）。
 
 用法：
-    python tools/dataset_audit.py audit-train --input DIR_OR_CSV [...] \\
+    python tools/dataset_audit.py audit-train --input DIR_OR_CSV [...] \
         --data-kind {real,synthetic} [--limit-per-file N] [--out report.json] [--strict]
 
-* ``--data-kind`` 必填：真實資料與合成資料的稽核結果不得混用（§0.3 第 5 條）。
+* ``--data-kind`` 必填：真實資料與合成資料的稽核結果不得混用。
 * ``--limit-per-file`` 只取每檔**前 N 列**，報告會標為 head 抽樣，不得當成全量統計。
-    python tools/dataset_audit.py make-split --input DIR_OR_CSV [...] --data-kind {real,synthetic} \\
-        --task {r1,r2} --seed N --fractions train=0.8,validation=0.1,holdout=0.1 --out-dir DIR \\
-        [--stratify {rank,none}] [--allow-schema-issues] \
-        [--reserve validation=400,holdout=400 --reserve-min-black-games 120]   # R1 合格玩家保留（W1-D06-04）
+    python tools/dataset_audit.py make-split --input DIR_OR_CSV [...] --data-kind {real,synthetic} \
+        --task {r1,r2} --seed N --fractions train=0.8,validation=0.1,holdout=0.1 --out-dir DIR \
+        [--stratify {rank,none}] [--allow-schema-issues]         [--reserve validation=400,holdout=400 --reserve-min-black-games 120]   # R1 合格玩家保留
 
 * 報告只含計數、雜湊與定位，不含棋譜內容。
 * ``--reserve``（只限 R1）：先在「執黑不同棋局 ≥ 門檻」的玩家中依種子保留指定人數給評估切分，其餘照 ``--fractions``
   （此時可只給一個比例，例如 ``train=1``）。人數與門檻沒有預設，由 R1 作者決定；合格玩家不足即拒絕。
 * ``make-split`` 不覆寫：``--out-dir`` 必須不存在或為空目錄。正式固定的 Validation／Holdout
-  一經建立，更動須人工批准（§9.2），所以工具不提供強制覆寫。
+  一經建立，工具不提供強制覆寫。
 * ``make-split`` 遇到 Schema／解析問題預設拒絕；確認可接受後才加 ``--allow-schema-issues``，
   被排除的列會計入 Manifest。
 * ``assignments.csv`` 含官方 player_id／game_id，**不進 Git**（.gitignore）；Manifest 只含計數與雜湊。
 
-    python tools/dataset_audit.py make-questions --split-dir SPLIT --partition validation --input training \\
+    python tools/dataset_audit.py make-questions --split-dir SPLIT --partition validation --input training \
         --data-kind real --task r2 --seed N --n-questions 400 --level-balance {uniform,player_proportional} --out-dir DIR
-    python tools/dataset_audit.py make-questions --split-dir SPLIT --partition validation --input training \\
+    python tools/dataset_audit.py make-questions --split-dir SPLIT --partition validation --input training \
         --data-kind real --task r1 --seed N [--n-pools 1 --pool-size 400 --candidate-games 100] --out-dir DIR
 
 * 訓練檔必須與建立切分時相同（``data_hash`` 比對），task、data_kind 也要一致。
-* ``--partition holdout`` 須 ``--approval``（該命名空間 ``approves`` 含 ``holdout``；CR-20261018-01 B），讀任何資料前就檢查；
-  出題寫 activity ``holdout_questions_built``，**不計**開封次數——用 ``score_local`` 對這份正解計分時才算開封。
+* ``--partition holdout`` 須 ``--approval``（該命名空間 ``approves`` 含 ``holdout``），讀任何資料前就檢查；
+  出題時在本機紀錄寫一筆 ``holdout_questions_built``。
 * 輸出：官方格式的 ``questions.csv``（R1 為每池 ``questions_pool_<k>.csv`` 與 ``candidates_pool_<k>.csv``）、
   答案 ``answer_key.jsonl``、``question_manifest.json``。前三者含 SGF／官方 ID，**不進 Git**；預測端只能讀官方格式的題目與候選檔。
-    python tools/dataset_audit.py make-sample --input training --data-kind real --seed N \\
-        --players-per-level K [--min-games M] --out-dir DIR
-
-* ``make-sample`` 子集與官方同檔名、同欄；被抽中玩家的全部棋局整批帶走，切分才能以玩家為單位。
-  子集 CSV 含 SGF 與官方 ID，不進 Git；``sample_manifest.json`` 只含計數、參數與來源／子集的 data_hash。
 * R2 的 ``--level-balance`` 沒有預設（官方等級分布未知，由 R2 作者決定）。缺額寫在 Manifest 的 ``shortfalls``，不放寬條件湊數。
 
-    python tools/dataset_audit.py eda --input training --data-kind real --out-dir exp/reports/eda \
-        [--split-dir data/splits/r2 --split-dir data/splits/r1] [--limit-per-file N] [--workers N] [--no-figures]
-
-* ``eda`` 只輸出聚合（計數、分位數、分布），不輸出 ``player_id``、``game_id`` 或棋譜；``--limit-per-file`` 為每檔前 N 列（head），
-  報告標明抽樣、不得當成全量。輸出 ``eda_summary.json``、``eda_by_level.csv``、``game_length_hist.csv``、``first_moves.csv``，
-  與三張圖（每張寫明 ``data_hash``、抽樣方法與覆蓋列數）。只陳述資料事實，不下研究結論。
-
 退出碼：0 = 完成；1 = 輸入錯誤（找不到檔案、編碼錯誤、輸出目錄非空等）；
-3 = ``--strict`` 且有 Schema／解析問題，或 ``make-split`` 遇 Schema 問題而未允許。
-"""
+3 = ``--strict`` 且有 Schema／解析問題，或 ``make-split`` 遇 Schema 問題而未允許。"""
 
 from __future__ import annotations
 
@@ -66,8 +47,6 @@ import csv
 import hashlib
 import json
 import sys
-import textwrap
-from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
@@ -83,8 +62,8 @@ from src.common.questions import (  # noqa: E402
     CANDIDATE_COLUMNS, LEVEL_BALANCES, OFFICIAL_NUM_GAMES, R1_CANDIDATE_GAMES, R1_POOL_SIZE, QuestionError,
     QuestionSet, build_r1_questions, build_r2_questions, official_candidate_rows, official_question_columns,
     official_question_rows)
-from src.common.schema import LEVELS, RANK_TO_ID, rank_from_train_filename  # noqa: E402
-from src.common.sgf_parser import SAFE_METADATA_KEYS, parse_sgf, point_to_sgf  # noqa: E402
+from src.common.schema import rank_from_train_filename  # noqa: E402
+from src.common.sgf_parser import parse_sgf  # noqa: E402
 from src.common.split import SplitError, build_split, parse_fractions, parse_reserve  # noqa: E402
 from tools import score_local as SL  # noqa: E402
 
@@ -236,7 +215,7 @@ ASSIGNMENT_COLUMNS = ("source", "row", "game_id", "player_id", "rank", "partitio
 
 
 def check_out_dir(out_dir: Path) -> None:
-    """輸出目錄必須不存在或為空：既有切分不得被覆寫（§9.2）。"""
+    """輸出目錄必須不存在或為空：既有切分不得被覆寫。"""
     if out_dir.exists():
         if not out_dir.is_dir():
             raise AuditInputError(f"--out-dir {out_dir} 已存在且不是目錄")
@@ -333,119 +312,6 @@ def _cmd_make_split(args: argparse.Namespace) -> int:
     return 0
 
 
-SAMPLE_VERSION = "sample.v1"
-SAMPLE_MANIFEST = "sample_manifest.json"
-
-
-def _sample_key(seed: int, player_id: str) -> str:
-    return hashlib.sha256(f"{SAMPLE_VERSION}|{seed}|{player_id}".encode("utf-8")).hexdigest()
-
-
-def make_sample(files: list[Path], out_dir: Path, *, data_kind: str, seed: int, players_per_level: int,
-                min_games: int) -> dict[str, Any]:
-    """依等級以種子抽玩家，把被抽中玩家的**全部**列寫成同名同欄的子集 CSV（玩家不拆開，切分才能以玩家為單位）。
-
-    第一遍只讀 ``player_id``／``rank`` 欄計數，不解析棋譜；第二遍照原順序寫出。等級以 ``rank`` 欄為準，
-    同一玩家出現多個等級（官方資料實測 0 位）時整位排除並計數。回傳 Manifest（只有計數、參數與雜湊）。
-    """
-    _set_csv_field_limit()
-    games: Counter[str] = Counter()
-    ranks: dict[str, set[str]] = defaultdict(set)
-    fieldnames: dict[str, list[str]] = {}
-    for f in files:
-        try:
-            with f.open("r", encoding="utf-8-sig", newline="") as fh:
-                reader = csv.DictReader(fh, strict=True)
-                fieldnames[f.name] = list(reader.fieldnames or [])
-                if not {"player_id", "rank"} <= set(fieldnames[f.name]):
-                    raise AuditInputError(f"{f.name} 缺 player_id 或 rank 欄")
-                for raw in reader:
-                    pid = (raw.get("player_id") or "").strip()
-                    if pid:
-                        games[pid] += 1
-                        ranks[pid].add((raw.get("rank") or "").strip())
-        except UnicodeDecodeError as exc:
-            raise AuditInputError(f"{f} 不是 UTF-8：{exc}") from exc
-        except csv.Error as exc:
-            raise AuditInputError(f"{f} CSV 格式錯誤：{exc}") from exc
-    multi = {p for p, rs in ranks.items() if len(rs) > 1}
-    by_level: dict[str, list[str]] = defaultdict(list)
-    for p, rs in ranks.items():
-        if p not in multi and games[p] >= min_games:
-            by_level[next(iter(rs))].append(p)
-    chosen: set[str] = set()
-    per_level: dict[str, dict[str, int]] = {}
-    shortfalls = []
-    # 以來源出現過的所有等級為準（含玩家全被 --min-games／多等級排除者），否則整級落空時 Manifest 會誤報「無缺額」。
-    source_levels = {r for rs in ranks.values() for r in rs if r}
-    for lv in sorted(source_levels, key=lambda lv: (RANK_TO_ID.get(lv, len(RANK_TO_ID)), lv)):
-        pick = sorted(by_level[lv], key=lambda p: _sample_key(seed, p))[:players_per_level]
-        chosen.update(pick)
-        per_level[lv] = {"eligible_players": len(by_level[lv]), "selected_players": len(pick),
-                         "selected_rows": sum(games[p] for p in pick)}
-        if len(pick) < players_per_level:
-            shortfalls.append({"level": lv, "requested": players_per_level, "selected": len(pick)})
-    check_out_dir(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    sample_inputs = []
-    try:
-        for f in files:
-            dst = out_dir / f.name
-            with f.open("r", encoding="utf-8-sig", newline="") as src, dst.open("x", encoding="utf-8", newline="") as fh:
-                reader = csv.DictReader(src, strict=True)
-                w = csv.DictWriter(fh, fieldnames=fieldnames[f.name])
-                w.writeheader()
-                n = 0
-                for raw in reader:
-                    if (raw.get("player_id") or "").strip() in chosen:
-                        w.writerow(raw)
-                        n += 1
-            sample_inputs.append({"file": f.name, "sha256": file_sha256(dst), "bytes": dst.stat().st_size, "rows": n})
-        source_inputs = [{"file": f.name, "sha256": file_sha256(f), "bytes": f.stat().st_size} for f in files]
-        manifest = {
-            "tool": "dataset_audit.make-sample", "sample_version": SAMPLE_VERSION, "generated_at": _utc_now(),
-            "data_kind": data_kind,
-            "source": {"inputs": source_inputs, "data_hash": data_hash(source_inputs),
-                       "players": len(ranks), "multi_rank_players_excluded": len(multi)},
-            "parameters": {"seed": seed, "players_per_level": players_per_level, "min_games": min_games,
-                           "unit": "player（被抽中玩家的全部棋局）"},
-            "per_level": per_level, "shortfalls": shortfalls,
-            "sample": {"inputs": sample_inputs, "data_hash": data_hash(sample_inputs),
-                       "players": len(chosen), "rows": sum(i["rows"] for i in sample_inputs)},
-            "contains_ids": False,
-            "note": "子集 CSV 含 SGF 與官方 ID，不進 Git；之後以子集目錄為 --input 執行 make-split／make-questions，"
-                    "其 data_hash 即 sample.data_hash",
-        }
-        with (out_dir / SAMPLE_MANIFEST).open("x", encoding="utf-8") as fh:
-            fh.write(json.dumps(manifest, ensure_ascii=False, indent=2))
-    except FileExistsError as exc:
-        raise AuditInputError(f"{exc.filename} 已存在；既有抽樣不得覆寫") from exc
-    return manifest
-
-
-def _cmd_make_sample(args: argparse.Namespace) -> int:
-    try:
-        if args.players_per_level < 1 or args.min_games < 1:
-            raise AuditInputError("--players-per-level 與 --min-games 必須是正整數")
-        files = resolve_inputs(args.input)
-        out_dir = Path(args.out_dir)
-        if out_dir.resolve() in {f.resolve().parent for f in files}:
-            raise AuditInputError("--out-dir 不可是輸入資料所在目錄（子集與原檔同名，會互相混淆）")
-        check_out_dir(out_dir)
-        manifest = make_sample(files, out_dir, data_kind=args.data_kind, seed=args.seed,
-                               players_per_level=args.players_per_level, min_games=args.min_games)
-    except AuditInputError as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(json.dumps({"error": f"寫入抽樣失敗：{exc}"}, ensure_ascii=False), file=sys.stderr)
-        return 1
-    print(json.dumps({"out_dir": str(out_dir), "players": manifest["sample"]["players"],
-                      "rows": manifest["sample"]["rows"], "data_hash": manifest["sample"]["data_hash"],
-                      "shortfalls": manifest["shortfalls"]}, ensure_ascii=False))
-    return 0
-
-
 QUESTION_MANIFEST = "question_manifest.json"
 ANSWER_KEY = "answer_key.jsonl"
 
@@ -470,10 +336,10 @@ def load_partition(split_dir: Path, *, task: str, data_kind: str, partition: str
     except (OSError, json.JSONDecodeError, csv.Error, UnicodeDecodeError) as exc:
         raise AuditInputError(f"無法讀取切分 {split_dir}：{exc}") from exc
     if manifest.get("task") != task:
-        raise AuditInputError(f"切分是 {manifest.get('task')!r} 的，與 --task {task!r} 不符（兩題切分分開保留，§3.4）")
+        raise AuditInputError(f"切分是 {manifest.get('task')!r} 的，與 --task {task!r} 不符（兩題切分分開保留）")
     if manifest.get("data_kind") != data_kind:
         raise AuditInputError(f"切分的 data_kind={manifest.get('data_kind')!r} 與 --data-kind {data_kind!r} 不符")
-    # 切分名稱＝比例裡的＋R1 合格玩家保留的（保留的切分可以不在比例裡，W1-D06-04）
+    # 切分名稱＝比例裡的＋R1 合格玩家保留的（保留的切分可以不在比例裡）
     names = set(manifest.get("fractions") or {}) | set(((manifest.get("reserve") or {}).get("counts")) or {})
     if partition not in names:
         raise AuditInputError(f"切分沒有 {partition!r}；只有 {sorted(names)}")
@@ -513,7 +379,7 @@ def read_partition_games(files: list[Path], wanted: dict[tuple[str, int], dict[s
     """回讀訓練 CSV，補上切分沒有的執色。只讀切分內的列。
 
     ``game_key=True`` 時另以解析後的手順雜湊作為「同一盤棋」的鍵（出題要用；需解析每一局）。
-    訓練範本用不到它，傳 ``game_key=False`` 可省下整個切分的解析時間（W1-D06-01），此時 ``game_key`` 為 None。
+    訓練範本用不到它，傳 ``game_key=False`` 可省下整個切分的解析時間，此時 ``game_key`` 為 None。
     ``workers`` 見 ``src.common.parallel``（只影響速度，不影響結果）。
     """
     _set_csv_field_limit()
@@ -592,7 +458,7 @@ def _cmd_make_questions(args: argparse.Namespace) -> int:
     task = args.task.upper()
     holdout = args.partition == SL.HOLDOUT_PARTITION
     try:
-        if holdout:     # 讀任何資料之前：Holdout 的題目與正解只在批准開封時才產生（CR-20261018-01 B）
+        if holdout:     # 讀任何資料之前：Holdout 的題目與正解只在批准開封時才產生
             SL.require_holdout_approval(Path(args.project_root).resolve(), args.mode or task, task, args.approval)
         elif args.approval:
             print(json.dumps({"note": "不是 Holdout，--approval 未使用"}, ensure_ascii=False), file=sys.stderr)
@@ -644,301 +510,6 @@ def _cmd_make_questions(args: argparse.Namespace) -> int:
     return 0
 
 
-# --- EDA（HO-06，W1-D08-03） ------------------------------------------------
-# 企劃 §3.2：每局手數、每位玩家局數、棋色比例、SGF 解析與 Metadata；圖表寫明資料版本、抽樣方法與覆蓋率。
-EDA_VERSION = "eda.v1"
-EDA_LENGTH_BIN = 10
-EDA_TOP_FIRST_MOVES = 10
-EDA_FIGURES = ("fig_game_length_by_level.png", "fig_games_per_player_by_level.png", "fig_black_share_by_level.png")
-
-
-def eda_game_stats(sgf_text: str) -> tuple[Any, ...] | None:
-    """單局 →（手數, 首手座標, 首手執色, Root 屬性, 有無擺子, Pass 數）；無法解析為 None。模組頂層，供 ``parallel_map``。
-
-    Root 屬性只保留白名單（``SAFE_METADATA_KEYS``）的值；其他鍵只記鍵名，不帶值出程序。
-    """
-    res = parse_sgf(sgf_text) if sgf_text.strip() else None
-    if res is None or not res.game:
-        return None
-    g = res.game
-    first = g.moves[0] if g.moves else None
-    meta = tuple(sorted((k, v if k in SAFE_METADATA_KEYS else None) for k, v in g.metadata.items()))
-    return (len(g.moves), point_to_sgf(first.point) if first and first.point is not None else None,
-            first.color if first else None, meta, bool(g.setup_black or g.setup_white), sum(m.is_pass for m in g.moves))
-
-
-def _quantiles(values: list[float]) -> dict[str, float] | None:
-    """線性內插分位數（同 numpy 預設）；空集合回傳 None。"""
-    v = sorted(values)
-    n = len(v)
-    if not n:
-        return None
-
-    def q(p: float) -> float:
-        x = p * (n - 1)
-        lo = int(x)
-        hi = min(lo + 1, n - 1)
-        return v[lo] + (v[hi] - v[lo]) * (x - lo)
-    return {"n": n, "mean": sum(v) / n, "min": v[0], "p05": q(0.05), "p25": q(0.25), "median": q(0.5),
-            "p75": q(0.75), "p95": q(0.95), "max": v[-1]}
-
-
-def _eda_read(files: list[Path], limit_per_file: int | None) -> tuple[list[dict[str, Any]], list[tuple[str, str, str]], list[str]]:
-    _set_csv_field_limit()
-    inputs: list[dict[str, Any]] = []
-    rows: list[tuple[str, str, str]] = []
-    sgfs: list[str] = []
-    for f in files:
-        n = 0
-        try:
-            with f.open("r", encoding="utf-8-sig", newline="") as fh:
-                for raw in csv.DictReader(fh, strict=True):
-                    if limit_per_file is not None and n >= limit_per_file:
-                        break
-                    n += 1
-                    rank = (raw.get("rank") or "").strip()
-                    if rank not in RANK_TO_ID:
-                        raise AuditInputError(f"{f.name} 第 {n} 列的等級 {rank!r} 不是官方十級之一（先跑 audit-train）")
-                    rows.append((rank, (raw.get("player_id") or "").strip(), (raw.get("color") or "").strip()))
-                    sgfs.append(raw.get("sgf_content") or "")
-        except UnicodeDecodeError as exc:
-            raise AuditInputError(f"{f} 不是 UTF-8：{exc}") from exc
-        except csv.Error as exc:
-            raise AuditInputError(f"{f} CSV 格式錯誤：{exc}") from exc
-        inputs.append({"file": f.name, "sha256": file_sha256(f), "rows_read": n})
-    return inputs, rows, sgfs
-
-
-def _eda_splits(split_dirs: list[str], dhash: str) -> list[dict[str, Any]]:
-    """切分 × 等級：每個切分的玩家數與棋局數（只讀計數，不輸出 ID）。"""
-    out = []
-    for s in split_dirs:
-        d = Path(s)
-        try:
-            man = json.loads((d / "split_manifest.json").read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise AuditInputError(f"無法讀取 {d / 'split_manifest.json'}：{exc}") from exc
-        games: dict[str, Counter] = defaultdict(Counter)
-        players: dict[str, dict[str, set]] = defaultdict(lambda: defaultdict(set))
-        try:
-            with (d / "assignments.csv").open("r", encoding="utf-8", newline="") as fh:
-                for r in csv.DictReader(fh):
-                    games[r["partition"]][r["rank"]] += 1
-                    players[r["partition"]][r["rank"]].add(r["player_id"])
-        except (OSError, KeyError) as exc:
-            raise AuditInputError(f"無法讀取 {d / 'assignments.csv'}：{exc}") from exc
-        parts = [p for p in ("train", "pilot", "calibration", "validation", "holdout") if p in games]
-        out.append({"split_dir": str(d), "task": man.get("task"), "split_hash": man.get("split_hash"),
-                    "data_hash_matches": man.get("data_hash") == dhash,
-                    "by_partition": {p: {lv: {"players": len(players[p][lv]), "games": games[p][lv]} for lv in LEVELS}
-                                     for p in parts}})
-    return out
-
-
-def eda(files: list[Path], *, data_kind: str, limit_per_file: int | None = None, workers: int | None = 0,
-        split_dirs: list[str] = ()) -> dict[str, Any]:
-    """訓練集的聚合 EDA。只回傳計數與分布；``player_id`` 只在記憶體中用來算每位玩家的局數。"""
-    inputs, rows, sgfs = _eda_read(files, limit_per_file)
-    stats = parallel_map(eda_game_stats, sgfs, workers=workers)
-    del sgfs
-    lv_games = {lv: Counter() for lv in LEVELS}
-    lengths: dict[str, list[int]] = {lv: [] for lv in LEVELS}
-    hist: dict[str, Counter] = {lv: Counter() for lv in LEVELS}
-    first: dict[str, Counter] = {lv: Counter() for lv in LEVELS}
-    player: dict[str, dict[str, Any]] = {}
-    root_keys: Counter = Counter()
-    safe_values: Counter = Counter()
-    facts = Counter()
-    for (rank, pid, color), st in zip(rows, stats):
-        lv_games[rank]["games"] += 1
-        if color in ("B", "W"):
-            lv_games[rank]["black_games" if color == "B" else "white_games"] += 1
-        else:
-            facts["illegal_color"] += 1
-        p = player.setdefault(pid, {"levels": set(), "B": 0, "W": 0})
-        p["levels"].add(rank)
-        if color in ("B", "W"):
-            p[color] += 1
-        if st is None:
-            lv_games[rank]["parse_failures"] += 1
-            continue
-        n_moves, first_pt, first_color, meta, has_setup, n_pass = st
-        lengths[rank].append(n_moves)
-        hist[rank][n_moves // EDA_LENGTH_BIN * EDA_LENGTH_BIN] += 1
-        if first_pt:
-            first[rank][first_pt] += 1
-        facts["first_move_not_black"] += first_color not in (None, "b")       # sgf_parser 的執色是小寫 b／w
-        for k, v in meta:
-            root_keys[k] += 1
-            if v is not None:
-                safe_values[f"{k}[{v}]"] += 1
-        facts["games_with_setup_stones"] += has_setup
-        facts["passes_total"] += n_pass
-        facts["games_with_pass"] += n_pass > 0
-    per_player: dict[str, dict[str, list[float]]] = {lv: {"games": [], "black_share": []} for lv in LEVELS}
-    same_color = {lv: Counter() for lv in LEVELS}
-    r1_black = {lv: Counter() for lv in LEVELS}
-    multi = 0
-    for p in player.values():
-        if len(p["levels"]) != 1:
-            multi += 1
-            continue
-        lv = next(iter(p["levels"]))
-        g = p["B"] + p["W"]
-        if not g:
-            continue
-        per_player[lv]["games"].append(g)
-        per_player[lv]["black_share"].append(p["B"] / g)
-        for n in OFFICIAL_NUM_GAMES:
-            same_color[lv][n] += max(p["B"], p["W"]) >= n
-            r1_black[lv][n] += p["B"] >= R1_CANDIDATE_GAMES + n
-    top = [pt for pt, _ in sum(first.values(), Counter()).most_common(EDA_TOP_FIRST_MOVES)]
-    by_level = []
-    for lv in LEVELS:
-        n_first = sum(first[lv].values())
-        by_level.append({
-            "level": lv, "games": lv_games[lv]["games"], "black_games": lv_games[lv]["black_games"],
-            "white_games": lv_games[lv]["white_games"], "parse_failures": lv_games[lv]["parse_failures"],
-            "players": len(per_player[lv]["games"]), "game_length": _quantiles(lengths[lv]),
-            "games_per_player": _quantiles(per_player[lv]["games"]),
-            "black_share_per_player": _quantiles(per_player[lv]["black_share"]),
-            "players_same_color_at_least": {str(n): same_color[lv][n] for n in OFFICIAL_NUM_GAMES},
-            "players_black_at_least_candidates_plus_n": {str(n): r1_black[lv][n] for n in OFFICIAL_NUM_GAMES},
-            "game_length_hist": {str(b): c for b, c in sorted(hist[lv].items())},
-            "first_move_share": {pt: (first[lv][pt] / n_first if n_first else None) for pt in top},
-        })
-    all_lengths = [x for lv in LEVELS for x in lengths[lv]]
-    total_first = sum(first.values(), Counter())
-    n_total_first = sum(total_first.values())
-    dhash = data_hash([{"file": i["file"], "sha256": i["sha256"]} for i in inputs])
-    return {
-        "tool": "dataset_audit.eda", "eda_version": EDA_VERSION, "generated_at": _utc_now(), "data_kind": data_kind,
-        "sampling": ({"method": "full"} if limit_per_file is None else
-                     {"method": "head", "limit_per_file": limit_per_file,
-                      "note": "只取每檔前 N 列，非隨機抽樣，不得當成全量統計"}),
-        "inputs": inputs, "data_hash": dhash, "rows_read": len(rows),
-        "overall": {"games": len(rows), "players": len(player), "players_multi_level": multi,
-                    "game_length": _quantiles(all_lengths), "root_property_keys": dict(root_keys),
-                    "root_property_values_whitelisted": dict(safe_values.most_common(20)),
-                    "first_moves_top": [{"point": pt, "count": c, "share": c / n_total_first}
-                                        for pt, c in total_first.most_common(EDA_TOP_FIRST_MOVES)],
-                    **{k: facts[k] for k in ("illegal_color", "first_move_not_black",
-                                             "games_with_setup_stones", "passes_total", "games_with_pass")},
-                    "parse_failures": sum(lv_games[lv]["parse_failures"] for lv in LEVELS)},
-        "by_level": by_level,
-        "splits": _eda_splits(list(split_dirs), dhash),
-        "contains_ids": False,
-        "note": "只含聚合（計數、分位數、分布），不含 player_id／game_id／棋譜；只陳述資料事實，不是研究結論",
-    }
-
-
-def _eda_footer(summary: dict[str, Any]) -> str:
-    s = summary["sampling"]
-    how = "full data" if s["method"] == "full" else f"head sample: first {s['limit_per_file']} rows per file (not random)"
-    return (f"Source: AI CUP 2026 Go training set ({summary['data_kind']}), data_hash {summary['data_hash'][:12]}…; "
-            f"{how}; coverage {summary['rows_read']:,} games read. Generated by dataset_audit eda ({EDA_VERSION}).")
-
-
-def eda_figures(summary: dict[str, Any], out_dir: Path) -> list[str]:
-    """三張範圍圖：每個等級一欄，粗條＝四分位距、細線＝5～95 百分位、圓點＝中位數。單一系列、不需圖例。"""
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    surface, ink, ink2, grid, series = "#fcfcfb", "#0b0b0b", "#52514e", "#e6e5e1", "#2a78d6"
-    specs = [(EDA_FIGURES[0], "Moves per game by level", "moves per game", "game_length", False, None),
-             (EDA_FIGURES[1], "Games per player by level", "games per player (log scale)", "games_per_player", True, None),
-             (EDA_FIGURES[2], "Share of a player's games played as Black, by level", "black share per player",
-              "black_share_per_player", False, (-0.03, 1.03))]
-    written = []
-    for name, title, ylabel, key, log, ylim in specs:
-        fig, ax = plt.subplots(figsize=(7.6, 4.0), dpi=150)
-        fig.patch.set_facecolor(surface)
-        ax.set_facecolor(surface)
-        for x, row in enumerate(summary["by_level"]):
-            q = row[key]
-            if not q:
-                continue
-            ax.vlines(x, q["p05"], q["p95"], color=series, linewidth=2, alpha=0.45)
-            ax.vlines(x, q["p25"], q["p75"], color=series, linewidth=9)
-            ax.plot(x, q["median"], "o", ms=8, color=surface, mec=ink, mew=1.6, zorder=3)
-            ax.annotate(f"{q['median']:.3g}", (x, q["median"]), xytext=(9, 0), textcoords="offset points",
-                        va="center", fontsize=7.5, color=ink2)
-        ax.set_xticks(range(len(LEVELS)), LEVELS)
-        ax.set_xlabel("level (official order, weakest → strongest)", color=ink2, fontsize=9)
-        ax.set_ylabel(ylabel, color=ink2, fontsize=9)
-        if log:
-            ax.set_yscale("log")
-            ticks = [v for v in (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000) if v <= ax.get_ylim()[1]]
-            ax.set_yticks(ticks, [str(v) for v in ticks])
-            ax.minorticks_off()
-        if ylim:
-            ax.set_ylim(*ylim)
-        ax.grid(axis="y", color=grid, linewidth=0.8)
-        ax.set_axisbelow(True)
-        for side in ("top", "right"):
-            ax.spines[side].set_visible(False)
-        for side in ("left", "bottom"):
-            ax.spines[side].set_color(grid)
-        ax.tick_params(colors=ink2, labelsize=8.5)
-        ax.set_title(title, loc="left", color=ink, fontsize=11.5, pad=18)
-        ax.text(0, 1.02, "bar = 25th–75th percentile · thin line = 5th–95th · dot = median (labelled)",
-                transform=ax.transAxes, fontsize=8, color=ink2)
-        fig.text(0.01, -0.06, "\n".join(textwrap.wrap(_eda_footer(summary), 120)), fontsize=6.5, color=ink2)
-        fig.savefig(out_dir / name, facecolor=surface, bbox_inches="tight")
-        plt.close(fig)
-        written.append(name)
-    return written
-
-
-def _eda_write(summary: dict[str, Any], out_dir: Path, figures: bool) -> list[str]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    rows = [{"level": r["level"], "games": r["games"], "players": r["players"], "black_games": r["black_games"],
-             "white_games": r["white_games"], "parse_failures": r["parse_failures"],
-             **{f"moves_{k}": (r["game_length"] or {}).get(k) for k in ("mean", "p05", "p25", "median", "p75", "p95")},
-             **{f"games_per_player_{k}": (r["games_per_player"] or {}).get(k) for k in ("mean", "p25", "median", "p75")},
-             **{f"black_share_{k}": (r["black_share_per_player"] or {}).get(k) for k in ("p05", "median", "p95")},
-             **{f"same_color_ge_{n}": r["players_same_color_at_least"][n] for n in r["players_same_color_at_least"]},
-             **{f"black_ge_{R1_CANDIDATE_GAMES}_plus_{n}": r["players_black_at_least_candidates_plus_n"][n]
-                for n in r["players_black_at_least_candidates_plus_n"]}}
-            for r in summary["by_level"]]
-    files = ["eda_by_level.csv", "game_length_hist.csv", "first_moves.csv", "eda_summary.json"]
-    _write_csv(out_dir / files[0], rows, list(rows[0]))
-    bins = sorted({int(b) for r in summary["by_level"] for b in r["game_length_hist"]})
-    _write_csv(out_dir / files[1], [{"level": r["level"], **{str(b): r["game_length_hist"].get(str(b), 0) for b in bins}}
-                                    for r in summary["by_level"]], ["level", *map(str, bins)])
-    pts = [m["point"] for m in summary["overall"]["first_moves_top"]]
-    _write_csv(out_dir / files[2], [{"level": r["level"], **{pt: r["first_move_share"].get(pt) for pt in pts}}
-                                    for r in summary["by_level"]], ["level", *pts])
-    written = files[:3] + (eda_figures(summary, out_dir) if figures else [])
-    summary["outputs"] = written + ["eda_summary.json"]
-    with (out_dir / files[3]).open("x", encoding="utf-8") as fh:
-        fh.write(json.dumps(summary, ensure_ascii=False, indent=2) + "\n")
-    return summary["outputs"]
-
-
-def _cmd_eda(args: argparse.Namespace) -> int:
-    if args.limit_per_file is not None and args.limit_per_file <= 0:
-        print(json.dumps({"error": "--limit-per-file 必須是正整數"}, ensure_ascii=False), file=sys.stderr)
-        return 1
-    try:
-        out_dir = Path(args.out_dir)
-        check_out_dir(out_dir)
-        files = resolve_inputs(args.input)
-        summary = eda(files, data_kind=args.data_kind, limit_per_file=args.limit_per_file, workers=args.workers,
-                      split_dirs=args.split_dir)
-        check_out_dir(out_dir)
-        outputs = _eda_write(summary, out_dir, figures=not args.no_figures)
-    except AuditInputError as exc:
-        print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
-        return 1
-    except OSError as exc:
-        print(json.dumps({"error": f"寫入 EDA 失敗：{exc}"}, ensure_ascii=False), file=sys.stderr)
-        return 1
-    print(json.dumps({"out_dir": str(out_dir), "rows_read": summary["rows_read"], "data_hash": summary["data_hash"],
-                      "sampling": summary["sampling"]["method"], "outputs": outputs}, ensure_ascii=False))
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="AI CUP 2026 資料稽核")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -965,14 +536,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reserve-min-black-games", type=int, default=None,
                    help="R1：合格門檻＝執黑不同棋局數（官方題型 100 盤參考＋最多 20 局查詢＝120）；須與 --reserve 同時給")
 
-    p = sub.add_parser("make-sample", help="依等級抽玩家，產生真實小樣本子集（玩家整批帶走）")
-    p.add_argument("--input", nargs="+", required=True, help="train_*.csv 檔案或所在目錄")
-    p.add_argument("--data-kind", choices=("real", "synthetic"), required=True)
-    p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--players-per-level", type=int, required=True)
-    p.add_argument("--min-games", type=int, default=1, help="玩家至少要有幾局才可被抽中")
-    p.add_argument("--out-dir", required=True)
-
     p = sub.add_parser("make-questions", help="依官方題型，從某一個切分出本機評估題")
     p.add_argument("--split-dir", required=True, help="make-split 的輸出目錄")
     p.add_argument("--partition", required=True, help="從哪個切分出題（例：validation、pilot）")
@@ -994,24 +557,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--approval", help="--partition holdout 時必填：批准 ID（approves 含 holdout；出題不計開封次數）")
     p.add_argument("--mode", choices=("R1", "R2", "JOINT"), help="批准所在命名空間（預設與 --task 相同）")
     p.add_argument("--project-root", default=str(PROJECT_ROOT), help="讀寫紀錄的專案根目錄（測試用）")
-    p = sub.add_parser("eda", help="依等級彙整手數、玩家局數、執色、SGF 屬性與首手分布（只輸出聚合）")
-    p.add_argument("--input", nargs="+", required=True, help="train_*.csv 檔案或所在目錄")
-    p.add_argument("--data-kind", choices=("real", "synthetic"), required=True)
-    p.add_argument("--out-dir", required=True, help="必須不存在或為空（不覆寫）")
-    p.add_argument("--limit-per-file", type=int, default=None, help="只取每檔前 N 列（head 抽樣，報告會標明）")
-    p.add_argument("--split-dir", action="append", default=[], help="另彙整這個切分的切分 × 等級（可重複）")
-    p.add_argument("--workers", type=workers_arg, default=0, help="解析棋局的程序數（0＝自動；只影響速度，不影響結果）")
-    p.add_argument("--no-figures", action="store_true", help="不畫圖（只寫聚合）")
     args = ap.parse_args(argv)
 
-    if args.cmd == "eda":
-        return _cmd_eda(args)
     if args.cmd == "make-split":
         return _cmd_make_split(args)
     if args.cmd == "make-questions":
         return _cmd_make_questions(args)
-    if args.cmd == "make-sample":
-        return _cmd_make_sample(args)
 
     if args.limit_per_file is not None and args.limit_per_file <= 0:
         print(json.dumps({"error": "--limit-per-file 必須是正整數"}, ensure_ascii=False), file=sys.stderr)

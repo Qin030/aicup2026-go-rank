@@ -1,16 +1,14 @@
-# R2-11/step-66：同 R2-11-extract-all.yaml，只把 profiles 換成 rank_2k、rank_2d、rank_4d（與原 9 個合併成 12 個使用）。
-# R2-11/step-06：HumanSL 抽全部的手——與 configs/experiments/R2-11-extract-32.yaml 只差 positions_per_game（大於任何一局的手數，等於全取，沒有抽樣雜訊）。
-# 規則於任何結果之前登錄在 R2 activity：只用 Calibration CV 判定、Pilot 不評估。本檔的 Run 沒有正式分數、不寫 Registry。
+# 同 R2-11-extract-all.yaml，只把 profiles 換成 rank_2k、rank_2d、rank_4d（與原 9 個合併成 12 個使用）。
+# HumanSL 抽全部的手——與 configs/experiments/R2-11-extract-32.yaml 只差 positions_per_game（大於任何一局的手數，等於全取，沒有抽樣雜訊）。
 
 experiment_id: R2-11
-step: step-01
 
 run:
   input: training
   split_dir: data/splits/r2
   data_kind: real
   questions_dir: data/splits/r2/questions_pilot
-  profiles: [rank_2k, rank_2d, rank_4d]       # R2-11/step-66：補在原 9 個 profile 之間
+  profiles: [rank_2k, rank_2d, rank_4d]       # 補在原 9 個 profile 之間
   positions_per_game: 999          # 全部的手：取 min(999, 目標玩家手數)
   seed: 20261028
   rules: japanese                  # 幽玄：日本規則、貼 6.5（棋譜沒有 KM，固定）

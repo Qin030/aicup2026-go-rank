@@ -1,6 +1,6 @@
-"""共用本機出題器（PROJECT_PLAN.md §3.2「模擬題」、`APR-20261013-02`）。R1、R2 共用唯一一份。
+"""共用本機出題器。R1、R2 共用唯一一份。
 
-依官網題型（`docs/official_spec_audit.md` §3，`OFFICIAL_TEXT`）把**一個切分內**的棋局組成本機評估題：
+依官網題型把**一個切分內**的棋局組成本機評估題：
 
 * **兩題共通**：每題局數 ``N ∈ {5, 10, 15, 20}``，各 N 題數相等（官方各 100 題）。
 * **R2**：一題 = 一位玩家的 N 盤，**全部同一執色**；答案是該玩家的等級。
@@ -13,11 +13,11 @@
 * **不重用棋局**：以 ``game_key``（手順雜湊）判定同一盤棋；同一盤棋在全部題目與候選參考中最多出現一次，
   重複列只留 ``(source, row)`` 最小者並計數。
 * **確定性且與輸入順序無關**：所有排序鍵都是 ``sha256(版本|seed|…)``；重排輸入列不會改變結果。
-* **缺額如實記錄**：玩家或棋局不夠時，那一格少出題並寫進 ``shortfalls``，**不**放寬條件或重用棋局湊數（§3.2）。
+* **缺額如實記錄**：玩家或棋局不夠時，那一格少出題並寫進 ``shortfalls``，**不**放寬條件或重用棋局湊數。
 * **R2 等級比例由呼叫端決定**：官方測試題的等級分布未知，``level_balance`` 沒有預設值
-  （``uniform``＝十級等量；``player_proportional``＝依該切分內可出題玩家數比例）。W1 不替 R2 作者決定（§2.2）。
+  （``uniform``＝十級等量；``player_proportional``＝依該切分內可出題玩家數比例）。
 * **答案不進題目**：``QuestionSet.questions`` 只有題號、局數、執色與棋局定位；答案在 ``truth``、出題玩家在 ``clusters``
-  （供以玩家分群的 Bootstrap，§4.1）。棋局定位的 ``source`` 是 ``train_<等級>.csv``，**本身會洩漏 R2 答案**，
+  （供以玩家分群的 Bootstrap）。棋局定位的 ``source`` 是 ``train_<等級>.csv``，**本身會洩漏 R2 答案**，
   所以預測端只能拿 ``official_question_rows()``／``official_candidate_rows()`` 產生的**官方格式**資料列（只有 SGF 與執色）。
 * **題目含 ID、Manifest 不含**：題目、答案、候選都帶官方 ``player_id``／``game_id``，只能寫進不進 Git 的檔案；
   ``manifest`` 只有計數、參數與雜湊。
@@ -36,8 +36,8 @@ from typing import Any, Callable, Iterable, Mapping
 from src.common.schema import COLORS, LEVELS, RANK_TO_ID
 
 QUESTIONS_VERSION = "questions.v1"
-# 格位分給玩家的規則（W1-D07-07 起寫入 Manifest）。排序鍵仍用 QUESTIONS_VERSION，max_questions_per_player=1 的題目與之前相同；
-# 沒有這個欄位的舊 Manifest＝依種子順序塞滿（max_questions_per_player>1 時題目集中在前面的玩家）。
+# 格位分配時優先給目前題數最少的玩家；排序鍵使用 QUESTIONS_VERSION。
+
 ALLOCATION_RULE = "fewest_questions_first"
 
 # 官方題型（官網資料說明）：兩題每題 5／10／15／20 盤，各 100 題；題目檔固定 sgf_1…sgf_20、color_1…color_20 欄。
@@ -199,7 +199,7 @@ def _match_slots(slots: list[tuple[int, str]], players: list[str], budget: Mappi
     ``max_q=1`` 時就是二分圖最大匹配——只要配額可行就一定填滿，不會因為先把「唯一能出大 N 的玩家」
     用在小 N 而產生人為缺額；``max_q>1`` 時是同一方法的啟發式延伸。
     格位依 ``slots`` 順序嘗試；能直接接手的玩家中，先給**目前題數最少**者（同數依 ``players`` 的種子排序），
-    讓 ``max_q>1`` 時題目分散到最多玩家（``ALLOCATION_RULE``，W1-D07-07）。結果確定。回傳格位索引 → 玩家。
+    讓 ``max_q>1`` 時題目分散到最多玩家（``ALLOCATION_RULE``）。結果確定。回傳格位索引 → 玩家。
     """
     owner: dict[int, str] = {}
     held: dict[str, list[int]] = defaultdict(list)
@@ -248,8 +248,8 @@ def _match_slots(slots: list[tuple[int, str]], players: list[str], budget: Mappi
             unseen = rest
 
         # 快路徑：能直接接手者優先，不動到別人；其中先給目前題數最少者（sorted 是穩定排序，同數仍依種子順序）。
-        # 依序塞滿會讓前面的玩家各出滿 max_q 題、後面的玩家一題都沒有，評估涵蓋的玩家變少（W1-D07-07 實測：
-        # R2 validation 4,000 題只用到 801 人中的 514 人）。max_q=1 時題數只有 0／1，已有題者本來就接不了，與依序檢查相同。
+        # 優先分給題數較少的玩家，可避免題目集中在前面的玩家。
+        # max_q=1 時題數只有 0／1，已有題者無法再接題，與依序檢查相同。
         for p in sorted(players, key=lambda q: len(held[q])):
             if can_add(p, i):
                 give(p, i)
@@ -548,7 +548,7 @@ def build_r1_questions(records: Iterable[Mapping[str, Any]], *, n_pools: int, se
     qs.manifest.update(eligible_players=len(eligible), min_black_games_for_candidate=need_games,
                        pools_built=pools_built, candidates=len(candidates))
     # 候選池大小、每人參考盤數、每池題數都會改變題目難度（例如 20 人池遠比 400 人池容易）；
-    # 非官方時明寫，避免把小池的分數拿去和官方形狀比較（W1-D05-04 實跑發現只記在 parameters 不夠醒目）。
+    # 非官方時明寫，避免把小池的分數拿去和官方形狀比較。
     off = {k: v for k, v in (("pool_size", pool_size), ("candidate_games", candidate_games), ("questions_per_pool", qpp))
            if v != {"pool_size": R1_POOL_SIZE, "candidate_games": R1_CANDIDATE_GAMES, "questions_per_pool": R1_POOL_SIZE}[k]}
     qs.manifest["r1_shape_is_official"] = not off

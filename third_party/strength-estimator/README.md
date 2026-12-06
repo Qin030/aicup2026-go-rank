@@ -18,7 +18,7 @@
 | `minizero/minizero/config/configuration.{cpp,h}` | 新增設定 `env_go_extra_channels`（附加的整盤常數平面數） |
 | `strength/misc/game_wrapper.cpp` | SGF 讀取容許缺 KM／RE／PB／PW；新增 TC（目標方顏色）與 XF（整局常數特徵）標籤；`calculateFeatures` 附加貼目（KM/7.5）、已下手數溫度計 6 層（≥20、50、100、150、200、250）與 XF 各值的常數平面；等級標籤支援 AI CUP 十級 `L0`～`L9` |
 | `strength/trainer/st_data_loader.cpp` | 排序（Bradley-Terry）損失只取目標方（TC）的局面；手數不足時重複取樣 |
-| `strength/trainer/train.py` | bf16 混合精度；可選的評分規則損失（環境變數 `R2_SR_MODE`；Train 側未通過門檻，最終模型**未啟用**） |
+| `strength/trainer/train.py` | bf16 混合精度；可選的評分規則損失（環境變數 `R2_SR_MODE`；最終模型**未啟用**） |
 | `strength/trainer/pybind.cpp` | 新增 `get_game_features`（一局目標方每手落子前的特徵）供打分程式 `score_mzo.py` 使用 |
 | CMake、`mode_handler.cpp`、`vector_map.h` | 非 Atari 不編 ALE／OpenCV；配合 pip 版 torch 2.6 的舊 C++ ABI 與 CUDA 13 的 nvtx3；GCC 13 標頭 |
 

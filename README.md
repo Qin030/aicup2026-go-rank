@@ -10,17 +10,18 @@
 | 官方 Private | 0.7534987（第 15 名） |
 | 本機評估（5,015 題） | 十級平均分數 0.8009、依 Private 讓先組成加權 0.7991 |
 
-本機評估說明：分支一的題目層分類器只用訓練集標籤訓練，對 6,000 題評估集完全是樣本外；分支二的融合權重與偏置以依玩家分組的 5 折交叉驗證擬合
-（每折只用其他 4 折）；兩個分支的 0.5／0.5 權重事前固定。但同一組 6,000 題在開發期間被重複用來比較約上百個版本，選版本的樂觀偏差估計約 0.007，
+本機評估題是 6,000 題評估集（Calibration 2,000＋Validation 4,000）中每盤讓子數都不超過 1 的 5,015 題（與測試題同題型）。
+分支一的題目層分類器只用訓練集標籤訓練，對 6,000 題評估集完全是樣本外；分支二的融合權重與偏置以依玩家分組的 5 折交叉驗證擬合
+（每折只用其他 4 折）；分支一兩個版本與分支二的權重（0.25／0.25／0.5）依本機評估 5,015 題上 6 種組合的結果選定。同一組 6,000 題在開發期間被重複用來比較約上百個版本，選版本的樂觀偏差估計約 0.007，
 所以本機分數比 Public 高約 0.02 是可以預期的；Private 又比 Public 低 0.026，可能與測試集讓先局的分布差異有關。
-只用本程式庫的程式，從中間檔重跑第 5.1 節的評估集、第 5.8 節 (2)(4)(5) 的推論與合併、第 5.9 節的轉檔與第 5.11 節的最終融合，產生的提交檔與最後一次上傳（2026-11-23 14:46:06）逐位元相同（SHA-256 `75a32f0c11feed57…`）；第 5.4 節的輸入表與第 5.7 節的 Train 題遮罩也與當時的檔案逐位元相同。
+只用本程式庫（整理後版本）的程式，從中間檔重跑第 5.1 節的測試題轉檔與評估集、第 5.4 節的輸入表、第 5.7 節的 Train 題遮罩、第 5.8 節 (2)(4) 的推論與對手辨識模型擬合、(5) 的合併、第 5.9 節的轉檔與第 5.11 節的最終融合：產生的提交檔與最後一次上傳（2026-11-23 14:46:06）逐位元相同（SHA-256 `75a32f0c11feed57…`），各步的中間輸出也與當時的檔案相同（`.npz` 逐一比對其中的陣列；第 5.7 節的遮罩當時的檔案留在 H200 上，改與當時的研究程式重算的結果比對）。
 
 ## 快速重現最後一次上傳檔
 
 程式庫附了第 5.11 節最終融合的三個輸入檔，是兩個分支對官方測試 800 題的十級機率，每個約 87 KB：
 `exp/t2/analysis/mzse_20261120/deploy_MZOH5h/test_MZOH5h.parquet`、`exp/t2/analysis/mzse_20261120/deploy_MZOH5Dh/test_MZOH5Dh.parquet`、
 `exp/t2/analysis/cvmerge_20261108/deploy_P16XDXD/test_P16XDXD.parquet`。
-需要 Linux 或 WSL（程式用到 `fcntl`，原生 Windows 不行）與 Python 3.12。這一步只需要三個套件，在程式庫根目錄執行：
+需要 Linux 或 WSL（完整流程的程式用到 `fcntl`，本節指令也以 Linux shell 撰寫）與 Python 3.12。這一步只需要三個套件，在程式庫根目錄執行：
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -35,22 +36,24 @@ sha256sum out/submission_rank.csv   # 75a32f0c11feed57b7c58c449897e6b1d0fde66d72
 產生的 `out/submission_rank.csv` 與最後一次上傳逐位元相同。這一步不需要訓練模型，也不需要官方資料。程式不覆寫已存在的輸出，重跑前請先刪除 `out/`。
 這三個檔本身的完整產生流程見第 5 節。
 
-> 這是研究過程留下的程式，不是整理過的套件。本程式庫只收錄重建最後一次上傳檔需要的程式；研究過程中其他實驗的程式不收錄。
-> 每支腳本開頭的中文說明寫了用途、輸入、輸出與用法；說明裡的 `ACT-…`、`APR-…`、`step-…`、`PROJECT_PLAN.md`、`docs/…` 是我們內部實驗紀錄與文件的編號（未附），可以忽略。
+> 這是研究過程留下的程式，不是整理過的套件。本程式庫只收錄重建最後一次上傳檔需要的程式；研究過程中其他實驗的程式不收錄，
+> 收錄的腳本裡沒有被這些步驟用到的函式與子指令也已刪除（部分腳本仍保留沒用到的命令列選項）。
+> 每支腳本開頭的中文說明寫了用途、輸入、輸出與用法。設定檔名、目錄名與程式寫出的紀錄中仍有我們內部的實驗編號（例如 `R2-04`、`R2-11`、`RUN-…`、`*_20261120` 這類日期目錄），只是名稱，不影響執行。
 > 若腳本檔頭與本 README 的指令不一致，以本 README 為準。
-> 官方資料、預訓練權重與 Validation 答案依規定不附，取得方式見下文。
+> 官方資料、預訓練權重，以及評估集（Calibration／Validation）的答案與 Holdout 依規定不附，取得方式見下文。
 
 ---
 
 ## 1. 方法概要
 
-兩個分支（共四個模型）各自輸出十級機率，再以固定權重平均：
+兩個分支（共四個模型）各自輸出十級機率，再以權重 0.25／0.25／0.5 平均：
 
 1. **分支一：修改版官方 MiniZero strength-estimator＋題目層分類器**
    - 修改 [rlglab/strength-estimator](https://github.com/rlglab/strength-estimator)（commit `d9498964e2ba`，GPL-3.0）：
      輸入由 18 個平面擴為 113 個（雙方棋塊 1／2／≥3 氣 6 個平面＋89 個整盤常數平面：貼目、手數溫度計、82 欄整局特徵 XF）、
      排序損失只取目標方的局面、等級標籤改為十級 `L0`～`L9`。修改內容與 patch 在 `third_party/strength-estimator/`。
-   - 每盤取目標方局面分數的平均與標準差，加上整局特徵組成 157 欄向量，送入題目層分類器（程式中稱 HEAD_SR；逐盤 MLP → 題內平均＋標準差 → N one-hot → MLP → 十級）。
+   - 每盤的分數摘要（雙方局面分數的平均、目標方分數的標準差、log 局面數，4 欄）、整局特徵 XF（82 欄）、讓子×執色（6 欄）、
+     HumanSL 主幹表徵的前 64 個主成分與缺值旗標（65 欄）組成 157 欄向量，送入題目層分類器（程式中稱 HEAD_SR；逐盤 MLP → 題內平均＋標準差 → N one-hot → MLP → 十級）。
      損失＝類別等權交叉熵＋（1 − 期望官方分數）。5 個種子；評估時以 A、B 兩個 MiniZero 網路各打一次分，十級機率在 2×5 組合上平均。
    - 兩個版本（程式中稱 `iso`／MZOH5h 與 `dep`／MZOH5Dh）只差訓練資料中檢索特徵的計算方式：交叉驗證時排除被驗證玩家後重算，或與推論時相同。
 2. **分支二：Set Transformer＋對手辨識模型**（程式中稱 P16 v2）
@@ -68,7 +71,7 @@ SE（rlglab/strength-estimator 的 PyTorch 重寫）、自訓玩家辨識編碼�
 ```
 src/common/                 共用核心：SGF 解析、棋盤重播、依玩家切分、官方題型出題、事件紀錄
 src/t2_strength/            R2 模組：SE（r2_04_se.py）、HumanSL 抽取（r2_11_humansl.py）、判級、融合、Train 擬合
-tools/                      dataset_audit.py（稽核／切分／出題）、score_local.py（本機計分）、ensemble_submit.py（融合與提交檔）
+tools/                      dataset_audit.py（稽核／切分／出題）、score_local.py（提交檔格式檢查）、ensemble_submit.py（融合與提交檔）
 configs/experiments/        各 Run 的設定（SE 訓練、HumanSL 抽取等）
 data/splits/r2/             切分與題目的 Manifest（只有計數與雜湊，可用來核對重建結果）
 exp/t2/analysis/<目錄>/      各階段的研究腳本（保留原路徑，因為腳本之間以相對路徑互相引用）
@@ -83,7 +86,7 @@ scripts/                    MiniZero 訓練、選檔與打分的原始腳本（m
 
 - Python 3.12；套件版本見 `requirements-lock.txt`（主要：PyTorch 2.6.0＋CUDA 12.4、NumPy 2.5.4、SciPy 1.18.1、pandas 3.0.6、PyArrow 26.0.0）。
 - KataGo v1.18.2（CUDA 版）與兩個網路：
-  - HumanSL：`b18c384nbt-humanv0.bin.gz`（KataGo GitHub 發行頁）；部分步驟另用 PyTorch 版 checkpoint `b18c384nbt-humanv0.ckpt` 與 KataGo `python/` 原始碼。
+  - HumanSL：`b18c384nbt-humanv0.bin.gz`（KataGo GitHub 的 v1.15.0 發行頁）；部分步驟另用 PyTorch 版 checkpoint `b18c384nbt-humanv0.ckpt` 與 KataGo `python/` 原始碼。
   - 一般網路：`kata1-b18c384nbt-s9996604416-d4316597426.bin.gz`（katagotraining.org）。
 - MiniZero strength-estimator 的編譯需求見官方 README（CMake、Boost、pybind11、LibTorch／pip torch）。
 - 我們的硬體：筆電（RTX 4060 8 GB）做特徵組合、X、融合與評估；兩張 H200 做 MiniZero、SE、編碼器訓練與 KataGo 抽取。
@@ -142,8 +145,8 @@ cp ../third_party/strength-estimator/r2_go_*.cfg cfg/
 | `/mnt/aicup/` | H200 上的大型中間檔根目錄（NFS）；`/mnt/aicup/repo/` 是程式庫在 H200 上的複本 |
 | `/mnt/aicup/mzo/` | MiniZero 的 SGF 與訓練目錄（`R2_MZO_DIR`） |
 | `/mnt/aicup/mzse/`、`/mnt/aicup/mzse/eval/`、`/mnt/aicup/mzse/full/` | MiniZero 打分、題目層分類器與擴大資料的輸出；**第一次執行前請先 `mkdir -p`** |
-| `/root/sebuild/se` | 修改版 MiniZero 的建置目錄。打分程式讀 `SE_ROOT`；`scripts/mzo_train.sh` 內寫死 `SE=` 與 `S=`（打分程式在 `/mnt/aicup/repo/` 的路徑），請一併修改 |
-| `/mnt/aicup/oppset/`（`OPPSET_OUT`） | `oppset_20261114/tune.py` 的輸出目錄，載入時就會建立；5.6 的 `gate295.py` 會載入它。5.7、5.8 的指令以 `OPPSET_OUT` 改到程式庫內 |
+| `/root/sebuild/se` | 修改版 MiniZero 的建置目錄。打分程式讀 `SE_ROOT`；`scripts/mzo_train.sh` 內寫死 `SE=` 與 `S=`（打分程式在 `/mnt/aicup/repo/` 的路徑），`score_mzo.py` 也以 `/mnt/aicup/repo/` 讀 `hslse_20261114/games.parquet`，請一併修改 |
+| `/mnt/aicup/oppset/`（`OPPSET_OUT`） | `oppset_20261114/train_oof.py`、`oppset_train.py` 的預設輸出目錄（載入時就會建立）；5.7、5.8 的指令以 `OPPSET_OUT` 改到程式庫內 |
 | `/mnt/aicup/katago` | H200 上 KataGo 執行檔與網路的目錄（`--katago-dir`）；設定檔記錄了兩者的 SHA-256，換成官方發行的同名檔案即可 |
 | `/mnt/aicup/env.sh` | 我們 H200 上設定 venv 與 `LD_LIBRARY_PATH`（KataGo 需要 venv 內 `nvidia/*/lib`）的腳本，未附；請自行準備等效設定 |
 
@@ -152,7 +155,7 @@ cp ../third_party/strength-estimator/r2_go_*.cfg cfg/
 ## 5. 執行順序
 
 以下依資料流排列，前面步驟的輸出是後面步驟的輸入，「→」後是主要輸出。
-指令與參數就是我們產生最終上傳檔時用的版本；各腳本開頭的說明寫了完整的輸入與輸出。
+指令與參數就是我們產生最終上傳檔時用的版本；各腳本開頭的說明寫了用途、輸入與輸出。
 腳本內的路徑多半寫死（見第 4 節）。標「H200」的步驟在 GPU 伺服器上執行，輸出要放回程式庫的同一路徑，或 `/mnt/aicup/` 下的對應位置。
 
 ### 5.1 切分、出題與測試題
@@ -188,7 +191,7 @@ done; done                                                     # → hsl_train_2
 for b in 1 2; do for side in own opponent; do
   python exp/t2/analysis/hsl_train_20261104/extract.py $side $b --config configs/experiments/R2-11-extract-all-p3.yaml --tag p3
 done; done
-python exp/t2/analysis/hslse_20261114/make_games.py            # → hslse_20261114/games.parquet（174,180 盤，含 A／B 半邊）
+python exp/t2/analysis/hslse_20261114/make_games.py            # → hslse_20261114/games.parquet（174,180 盤 Train 棋局，含 A／B 半邊；檔名與下文中的「b3」即指這組棋局）
 python exp/t2/analysis/mzse_20261120/mzse.py prepx_table        # → /mnt/aicup/mzse/full/games_full.parquet（擴大資料 81.9 萬盤）；另複製一份到 exp/t2/mzse_full_local/
 for part in train calibration validation test; do for side in own opponent; do
   python exp/t2/analysis/hslpt_20261107/embed.py $side --part $part
@@ -347,9 +350,9 @@ python exp/t2/analysis/mzse_20261120/make_blend_sub.py p16deploy P16XDXD SETSEOO
 mkdir -p /mnt/aicup/mzo /mnt/aicup/mzse/eval
 python exp/t2/analysis/hslse_20261114/hslse.py prep            # 每盤局面快取（/mnt/aicup/hslse）
 python exp/t2/analysis/mzse_20261120/mzse.py prepm             # → /mnt/aicup/mzse/movenum.npz（每盤手數）
-for side in own opp; do python exp/t2/analysis/mzse_20261120/mzse.py prepe --side $side; done   # 評估集快取 → /mnt/aicup/mzse/eval/hd.npy 等
+for side in own opp; do python exp/t2/analysis/mzse_20261120/mzse.py prepe --side $side; done   # 評估集快取 → /mnt/aicup/mzse/eval/；後續只讀其中的 hd.npy（各題 HD），局面快取沒有用到
 #   先依 5.10 建立 /mnt/aicup/mzse/ret_b3.npy（make_sgf.py 與題目層分類器讀；eval/{hsl,ret,traj}_eval.npy 已在 5.8 (1) 建立）
-python exp/t2/analysis/mzse_20261120/make_sgf.py             # b3 訓練／打分 SGF（含 TC、XF 標籤）→ /mnt/aicup/mzo/sgf_{A,B}、score_{own,opp}.sgf
+python exp/t2/analysis/mzse_20261120/make_sgf.py             # b3 訓練／打分 SGF（含 TC〔目標方顏色〕、XF〔整局特徵〕標籤）→ /mnt/aicup/mzo/sgf_{A,B}、score_{own,opp}.sgf
 python exp/t2/analysis/mzse_20261120/make_sgf_eval.py        # 評估 6,000 題＋測試 800 題的所有棋局 → eval_own.sgf、eval_opp.sgf
 python exp/t2/analysis/mzse_20261120/build_ret_b3_dep.py     # 部署版對手檢索 → /mnt/aicup/mzse/ret_b3_dep.npy（需要 5.8 的 ret_full.npz、ret_full_dep.npz）
 bash scripts/mzo_train.sh A        # A 半玩家：8,000 步 → dev Spearman 選檔（第 3,000 步）→ 打 B 半玩家的棋局（目標方＋對手方）
@@ -429,7 +432,7 @@ python tools/ensemble_submit.py ensemble --task R2 --decode expected_score \
 - GPU 訓練有非確定性（例如 `index_add` 反向），重訓的分數會有約 ±0.001～0.002 的差異；題目層分類器以 5 個種子平均降低這個雜訊。
 - Validation／Calibration 的答案與 Holdout 依競賽規定不附，可由第 5.1 節的指令從官方訓練集重建。
 - 第 5.10 節的中間檔當時以一行指令產生，沒有獨立腳本，表中寫了定義。
-- 標「H200」的步驟（KataGo 抽取、MiniZero 與編碼器訓練）需要 GPU 伺服器；分支一題目層分類器的訓練與評估端推論也在 H200 上執行，我們無法在筆電重跑驗證，只確認了程式內容與當時執行的版本相同（見第 5.9 節末段）。
+- 標「H200」的步驟（KataGo 抽取、MiniZero 與編碼器訓練）需要 GPU 伺服器；分支一題目層分類器的訓練與評估端推論也在 H200 上執行，我們無法在筆電重跑驗證，只確認了程式內容與當時執行的版本相同（見第 5.9 節末段）。整理本程式庫時，這些程式只刪掉沒有執行到的函式、常數與 import，並改寫註解、命令列說明與錯誤訊息的文字；保留的程式碼以語法樹比對確認與當時相同。
 
 ## 8. 授權與引用
 
@@ -437,4 +440,4 @@ python tools/ensemble_submit.py ensemble --task R2 --decode expected_score \
 - 使用 KataGo 程式與網路時請遵守其授權並保留聲明；網路權重不附。
 - Chen, C.-J., Shih, C.-C., & Wu, T.-R. (2025). Strength estimation and human-like strength adjustment in games. *ICLR 2025*.
 - Wu, D. J. (2019). Accelerating self-play learning in Go. *arXiv:1902.10565*.
-- 開發過程使用生成式 AI（Anthropic Claude Code、OpenAI Codex）輔助撰寫與審查程式，所有實驗決策與官方上傳由隊員執行。
+- 開發過程使用生成式 AI：Anthropic Claude Code 撰寫與執行程式，OpenAI Codex 審查程式，Google Antigravity（Gemini 4 Neon）檢查本程式庫的重現步驟與說明；整理本程式庫時刪除未用程式與改寫註解，也由 Claude Code 與 Codex 進行，經 Codex 與 Antigravity 審查，並以重跑結果驗證。是否採用、是否使用評估資料以及官方上傳，都由隊員決定並手動執行。

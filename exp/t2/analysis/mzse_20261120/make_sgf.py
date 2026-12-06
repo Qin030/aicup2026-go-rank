@@ -1,6 +1,6 @@
 """官方 MiniZero strength-estimator（改過特徵程式碼）的訓練／打分資料。H200、b3 原資料（hslse 174,180 局，Train 標籤）。
 每局一行 SGF：(;GM[1]FF[4]SZ[19]KM[互先 6.5／讓先 0.5（日本規則）]RE[KataGo 終局勝率判定的勝方]BR[L<級>]WR[L<級>]TC[目標方 B/W]XF[整局常數 82 個] + 原棋譜著手)。
-XF＝mzse Data（M59CWTSR）同一套整局常數：勝負 4（w）、整局手數＋T 23（t 的 24）、HumanSL 整局統計 20（s）、對手檢索 34（r）；目標方視角；
+XF＝82 個整局常數：勝負 4（w）、整局手數＋T 23（t 的 24）、HumanSL 整局統計 20（s）、對手檢索 34（r）；目標方視角；
 對手方版（打分 ＋O 用）：TC＝對手顏色、w 換對手視角、s 交換雙方（同 mzse side="opp"），t／r 維持目標方視角（同 mzse）。
 輸出 /mnt/aicup/mzo/：sgf_A/train.sgf、sgf_B/train.sgf（訓練：該半邊、HD≤1、目標方至少 1 手）；score_{own,opp}.sgf＋score_games.npy（全部 174,180 局的打分列，順序＝局號）。
 用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/make_sgf.py"""
@@ -19,7 +19,7 @@ def main():
     w_own = np.nan_to_num(np.stack([rw, rl / 30, rlast, miss.astype(float)], 1)); w_opp = np.nan_to_num(np.stack([1 - rw, -rl / 30, 1 - rlast, miss.astype(float)], 1))
     z = np.load(M.OUT / "movenum.npz"); gl = np.log(np.clip(z["glen"].astype(np.float64), 1, 320)) / 6
     X0 = np.load(M.ROOT / "exp/t2/analysis/traj_20261119/iso_traj_T.npz")["X0"]; T = X0[:, 65:88].astype(np.float64)
-    tf = np.concatenate([gl[:, None], (T - T.mean(0)) / (T.std(0) + 1e-9)], 1)                     # 同 Data（b3）
+    tf = np.concatenate([gl[:, None], (T - T.mean(0)) / (T.std(0) + 1e-9)], 1)                     # 以 b3 的平均／SD 標準化
     s_own, s_opp = M.s_feats(X0[:, 29:49], "own"), M.s_feats(X0[:, 29:49], "opp"); rf = M.r_feats(np.load(M.OUT / "ret_b3.npy"))
     XO = np.concatenate([w_own, tf, s_own, rf], 1); XP = np.concatenate([w_opp, tf, s_opp, rf], 1); assert XO.shape == (N, 82) and np.isfinite(XO).all() and np.isfinite(XP).all()
     want = {}

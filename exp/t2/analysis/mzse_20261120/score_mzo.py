@@ -1,16 +1,19 @@
-"""官方 MiniZero strength-estimator（改特徵程式碼版，ACT-e8e5d12e64a94531）打分（H200；只用特徵，不讀標籤；dev 選 checkpoint 時讀 Train 等級）。
+"""官方 MiniZero strength-estimator（使用自訂特徵）打分（H200；只用特徵，不讀標籤；dev 選 checkpoint 時讀 Train 等級）。
 devsel --half A|B --dir <訓練目錄>：用該半邊 dev 玩家局（make_sgf 的 dev_games.npy，未進訓練檔）對每個 checkpoint（weight_iter_<步>.pt）算每局平均分數，
   取「局分數與等級的 Spearman」最高者 → <訓練目錄>/devsel.json。
 score --half A|B --dir <訓練目錄> [--step k]：以選定（或指定）checkpoint 打另一半全部局（目標方每一手落子前局面、TTA 1；score_own.sgf）與對手方（score_opp.sgf）
-  → /mnt/aicup/mzse/score_MZO_<半>_on_<另一半>[_opp].parquet（game、mean；同 mzse 格式，可直接進 judge 程序）。
-用法（H200，SE 根目錄＝/root/sebuild/se 或含 build/go/strength_py 的目錄）：python score_mzo.py devsel|score …"""
+  → /mnt/aicup/mzse/score_MZO_<半>_on_<另一半>[_opp].parquet（game、mean）與 emb_MZO_<半>_on_<另一半>[_opp].npz（每局 score 頭隱藏層平均 H、局面分數標準差 sd、局面數 n）。
+score_eval --half A|B --dir <訓練目錄> --model <checkpoint .pkl> --tag <標記>：替評估 6,000 題＋測試 800 題的所有棋局（eval_own.sgf、eval_opp.sgf）打分
+  → /mnt/aicup/mzse/eval/evalscore_MZO_<tag>.parquet（row、own、opp 與各自的 _sd、_n）。
+讀 /mnt/aicup/repo/exp/t2/analysis/hslse_20261114/games.parquet（程式庫在 H200 上的路徑，換機器時請修改）。
+用法（H200，SE 根目錄＝/root/sebuild/se 或含 build/go/strength_py 的目錄）：python score_mzo.py devsel|score|score_eval …"""
 import importlib, json, os, sys, time
 from pathlib import Path
 import numpy as np, pandas as pd, torch
 SE = Path(os.environ.get("SE_ROOT", "/root/sebuild/se")); sys.path.insert(0, str(SE)); os.chdir(SE)
 py = importlib.import_module("build.go.strength_py")
 A = lambda k, d=None: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-NB = int(os.environ.get("R2_MZO_NBIN", "24"))                                          # go.cpp getFeatures 的棋盤層數（v1＝24；v2＝26，多「前 10 手落點」2 層）；其後為整盤常數層
+NB = int(os.environ.get("R2_MZO_NBIN", "24"))                                          # go.cpp getFeatures 的棋盤層數（本程式庫的修改版為 24）；其後為整盤常數層
 MZO = Path(os.environ.get("R2_MZO_DIR", "/mnt/aicup/mzo")); CFGP = os.environ.get("R2_CFG_PREFIX", "r2_go"); OUT = Path("/mnt/aicup/mzse"); NAME = A("--name", "MZO"); HALF = A("--half", "A"); TD = Path(A("--dir")); OTHER = "B" if HALF == "A" else "A"
 assert py.load_config_file(str(SE / f"cfg/{CFGP}_{HALF}.cfg")); C = py.get_nn_num_input_channels(); dev = "cuda"
 
@@ -27,7 +30,7 @@ def _winit(cfg):                                                                
 def _feat(line):                                                                       # 回傳壓縮特徵：0～NB−1 層為 0／1（packbits）、NB 層起為整盤常數（取一點）
     f, pos = _W["py"].get_game_features(line, 0); n = len(pos)
     _W["k"] = _W.get("k", 0) + 1
-    if _W["k"] <= 20 and n:                                                            # 每個子程序前 20 局檢查層數設定（NB 設錯時「前 10 手」層不是整盤常數 → 直接報錯）
+    if _W["k"] <= 20 and n:                                                            # 每個子程序前 20 局檢查層數設定：前 NB 層須為 0／1 的棋盤層、其後須為整盤常數，NB 設錯時直接報錯
         assert np.isin(f[:, :NB], (0.0, 1.0)).all(), f"棋盤層（前 {NB} 層）不是 0／1"
         assert (f[:, NB:].max((2, 3)) == f[:, NB:].min((2, 3))).all(), f"第 {NB} 層起不是整盤常數：R2_MZO_NBIN 設錯"
     return np.packbits(f[:, :NB].reshape(n, -1) > 0.5, axis=1), f[:, NB:, 0, 0].astype(np.float32), n
@@ -119,7 +122,7 @@ def score():
     (OUT / f"done_{NAME}_{HALF}").touch()
 
 
-def score_eval():                                                                      # 評估集 108,680 列（eval_own.sgf／eval_opp.sgf）→ /mnt/aicup/mzse/eval/evalscore_MZO_<tag>.parquet（row、own、opp；同 judge326 格式）
+def score_eval():                                                                      # 評估集 108,680 列（eval_own.sgf／eval_opp.sgf）→ /mnt/aicup/mzse/eval/evalscore_MZO_<tag>.parquet（row、own、opp）
     _pool(); mp = Path(A("--model")); tag = A("--tag"); m = load_net(mp.with_suffix(".pkl")); res = {}
     for col, f in (("own", "eval_own.sgf"), ("opp", "eval_opp.sgf")):
         L = lines(f); t0 = time.time(); E = {"H": np.zeros((len(L), 256), np.float32), "sd": np.zeros(len(L), np.float32), "n": np.zeros(len(L), np.int32)}

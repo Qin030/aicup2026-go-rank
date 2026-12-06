@@ -1,4 +1,4 @@
-"""R2-11/step-108（ACT-eb0a17c2f6154e3b）：多個編碼器嵌入各自單位化後串接、除以 √k，寫成新 tag 的 emb／temb（float16）。
+"""多個編碼器嵌入各自單位化後串接、除以 √k，寫成新 tag 的 emb／temb（float16）。
 用法：python exp/t2/analysis/pid_20261113/mkens.py Ens3 E Etac Ebig"""
 import sys
 from pathlib import Path

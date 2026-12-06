@@ -1,14 +1,14 @@
-"""R2-04/step-01：Strength Estimator 式逐盤面棋力分數（E04 第一步）。PROJECT_PLAN.md §3.6「Strength Estimator 式排序」、E04。
-參考 rlglab/strength-estimator（GPL-3.0；只參考方法、自行實作，``docs/official_spec_audit.md`` §11）。
+"""以 Strength Estimator 式排序損失訓練逐盤面棋力分數模型。
+參考 rlglab/strength-estimator（GPL-3.0；參考方法並自行實作）。
 * **盤面特徵（18 通道）**：最近 8 個盤面裡「輪到的一方」與「對方」的棋子（最新在前，不足補空盤），共 16 層；
   再加「輪到黑」「輪到白」各一層（輪到的那層全 1）。
-* **兩種盤面**（企劃 2026-10-19 更正）：棋力分數用目標玩家**剛落子後**的盤面（最新一手＝目標玩家這一手、輪到對手）；
+* **兩種盤面**：棋力分數用目標玩家**剛落子後**的盤面（最新一手＝目標玩家這一手、輪到對手）；
   Policy 輔助 head 用這一手**落子前**的盤面（輪到目標玩家），標籤是目標玩家這一手。只取目標玩家的落子（Pass 不取）。
 * **Policy 樣本每盤只取 1 手，且同一步不重複抽同一盤**：同一盤較晚的落子前盤面含有較早那手的落點，若一起過 BatchNorm，
   答案會經由批次統計量進入較早樣本的 Policy 輸出。每盤 1 個 Policy 樣本、同步不重複棋局
   批次內任何 Policy 樣本的答案都不在其他樣本的輸入裡。``policy_positions`` 只接受 1。
-  「同一盤」以**手順身分**判斷（SGF 原文的落子序列，不含玩家、執色與 metadata），所以同盤雙視角或重複列也不會同步出現；
-  官方訓練集全量稽核為同盤雙視角 0、重複 0（``docs/dataset_audit.md`` §4），這是資料改版時的防線。
+  「同一盤」以**手順身分**判斷（SGF 原文的落子序列，不含玩家、執色與 metadata），所以同盤雙視角或重複列也不會同步出現。
+
 * **批次**：每組取全部 10 級，每級一盤、該盤目標玩家的 P 手（預設 7，SE 預設）；每步 G 組。抽盤預設**先均勻抽玩家、
   再抽該玩家的一盤**
   ``sampling: game`` 是 SE 原本的按局均勻，保留作對照。抽盤與抽手的亂數只來自交給 Trainer 的 Generator，
@@ -19,50 +19,38 @@
   兩種盤面**分開**過主幹：BatchNorm 在訓練時用批次統計量，若串在一起，落子後盤面（含 Policy 要猜的那一手）
   會經由統計量影響 Policy 的輸出。
 子指令：
-  ``bench``：實測各（區塊, 通道, 每步組數）的峰值顯存與每秒盤面數（與訓練同一個 Trainer 一步）；只量測，不選規模
-  。選用（step-11，H200 實測）：``bench.modes`` 另外分開量
-  ``loader_only``（只跑 DataLoader，可用 ``bench.workers`` 掃描 worker 數）與 ``gpu_only``（GPU 上的合成輸入，量計算上限），
-  兩者與 ``end_to_end`` 對照即知瓶頸在 CPU 取樣還是 GPU；``bench.match_train`` 讓取樣與損失照 ``run.train``
-  （``games_per_level``、``augment``、``objective``）。未設定時只量 end_to_end、每級 1 盤、不增強、排序損失（同 step-10 之前）；
-  計時改為從取第一個量測批次之前到取完最後一批（不含 DataLoader 收尾），並逐步記等資料的時間（``steady_rate``）。
-  ``smoke``：固定步數的短時間真實訓練，寫 Run 紀錄；再對 Pilot 每級抽固定人數的玩家、每人固定局數，算每局目標玩家
-  全部落子的平均分數，回報玩家層級與局層級對等級的 Spearman、各級中位數（只是診斷，不是正式分數、不做選擇）。
-  ``train``（step-03）：正式長時間訓練。總步數＝``segments`` × ``steps_per_segment``，每段是 Trainer 的一個 Epoch：
+  ``train``：正式長時間訓練。總步數＝``segments`` × ``steps_per_segment``，每段是 Trainer 的一個 Epoch：
   段末存 Last（可 ``--resume`` 接續，結果與不中斷相同）並複製一份快照到 ``snapshots/``，再對同一份 Pilot 診斷樣本
-  算單調性（只記錄，不選 Checkpoint）。停止規則是固定步數、用最後一段；判級與正式分數由 ``r2_04_decode`` 另算。
-  選用（step-05，SE 論文附錄 A 的配方）：``augment``（每局隨機一種 D4 對稱）、``lr_halve_after_segment``（第 k 段後學習率減半）。
-  選用（step-07，比賽式取樣）：``games_per_level`` K——每級的 P 個分數盤面取自同一玩家的 K 盤（比賽一題是同一玩家的 N 盤）。
-  step-07 的池不分執色、其餘 K−1 盤放回抽；``k_sampling: distinct_same_color``（step-13）改為同一玩家、同一執色的 K 盤
+  算單調性（只記錄，不選 Checkpoint）。停止規則是固定步數、用最後一段；每盤分數另由 ``oofse_20261106/score.py`` 呼叫 ``r2_04_decode.board_scores`` 計算。
+  選用（SE 論文附錄 A 的配方）：``augment``（每局隨機一種 D4 對稱）、``lr_halve_after_segment``（第 k 段後學習率減半）。
+  選用（比賽式取樣）：``games_per_level`` K——每級的 P 個分數盤面取自同一玩家的 K 盤（比賽一題是同一玩家的 N 盤）。
+  預設池不分執色、其餘 K−1 盤放回抽；``k_sampling: distinct_same_color``改為同一玩家、同一執色的 K 盤
   不放回（只收該執色至少 K 盤的池，各級保留比例寫進 ``resolved_config.json`` 的 ``k_sampling_pools``）。
-  ``--seed``／``--workers``（step-12）在命令列覆寫種子與 worker 數，寫進 ``cli_overrides``。
-  選用（R2-02 對照）：``objective: classify``——分數 head 改為十級分類、以交叉熵取代排序損失；其餘（配方、取樣、Policy）不變。
-  選用（step-19）：``input_features``——在 18 層之後加輸入特徵層（``liberties``：雙方棋塊氣數 1／2／≥3；``move_number``：
+  ``--seed``／``--workers`` 在命令列覆寫種子與 worker 數，寫進 ``cli_overrides``。
+  選用（十級分類對照）：``objective: classify``——分數 head 改為十級分類、以交叉熵取代排序損失；其餘（配方、取樣、Policy）不變。
+  選用：``input_features``——在 18 層之後加輸入特徵層（``liberties``：雙方棋塊氣數 1／2／≥3；``move_number``：
   已下手數的溫度計）；分數、Policy、Pilot 診斷與 ``r2_04_decode``（讀模型 Run 的 resolved_config）用同一套輸入。
-  step-93：另可選 ``capture_size``（輪到的一方在此落子可提的對方子數）
+  另可選 ``capture_size``（輪到的一方在此落子可提的對方子數）
   ``self_atari``（落子後所屬棋塊只剩一氣時的子數＝會被提的我方子數）、``liberties_after``（落子後所屬棋塊的氣數），
   各 8 層 one-hot（1～7、≥8；0 不設），只算合法點（自殺點三者皆 0；不判劫）；以位元遮罩精確計算（含提子後空出的氣）。
-  step-101（同一張表的其餘兩項，第三輪消融）：``sensibleness``（1 層：輪到的一方在此落子合法〔非自殺、不判劫〕且不填自己的眼）、
+  另可選：``sensibleness``（1 層：輪到的一方在此落子合法〔非自殺、不判劫〕且不填自己的眼）、
   ``liberties8``（8 層：每顆棋子所屬棋塊的氣數 one-hot 1～7、≥8，雙方合在一起，同 AlphaGo 表；``liberties`` 則是雙方分開、3 級）。
   選用：``move_window``——``{kind: absolute, first: 51, last: 150}``（全局手數）或
   ``{kind: relative, first: 0.25, last: 0.75}``（該局目標手的比例）；訓練只從這些手抽盤面，判級仍用全部手。
   選用：``min_moves``——訓練排除總手數少於這個數的棋局（判級仍用全部棋局），各級剔除數寫進
   ``resolved_config`` 的 ``min_moves_dropped``。
-  選用（R2-08/step-10，R2→R1 OOF 模型）：``exclude_players``——``{split_dir, partitions, split_hash}``，訓練與 BN 重估排除另一份切分
+  選用（跨任務 OOF 模型）：``exclude_players``——``{split_dir, partitions, split_hash}``，訓練與 BN 重估排除另一份切分
   這些分區的玩家（R1 validation、holdout 全部在 R2 Train，不排除就不是 OOF）；``resolved_config`` 記 ``excluded_players``（人數、局數、清單雜湊）。
-  選用（step-33，玩家數敏感度）：``player_fraction``——``{keep: 0.33, seed: 20261031}``，每級依種子雜湊只留這個比例的玩家
-  （兩個執色一起留），訓練與 BN 重估都一樣。可選 ``part``（step-35，OOF SE）：``first``（預設，留前 ``keep``）或 ``rest``（留其餘），
-  同一個 ``{keep, seed}`` 的兩個 ``part`` 恰好把每級玩家分成互補的兩半。``train --init-run <Run> --init-sha256 <SHA>``（step-33，接續訓練）：只載該 Run
+  選用：``player_fraction``——``{keep: 0.33, seed: 20261031}``，每級依種子雜湊只留這個比例的玩家
+  （兩個執色一起留），訓練與 BN 重估都一樣。可選 ``part``（OOF SE）：``first``（預設，留前 ``keep``）或 ``rest``（留其餘），
+  同一個 ``{keep, seed}`` 的兩個 ``part`` 恰好把每級玩家分成互補的兩半。``train --init-run <Run> --init-sha256 <SHA>``（接續訓練）：只載該 Run
   ``last.ckpt`` 的權重當起點，優化器、排程與取樣都重新開始，架構與切分須相同；``resolved_config`` 記 ``init_from``。
-  選用（step-34，最終訓練）：``merge_partitions``——目前只能是 ``[pilot]``，訓練與 BN 重估的資料加入這些分區。這種模型看過 Pilot，
-  Pilot 分數與診斷都不算數；Calibration、Validation、Holdout 不可併入。
-  ``average``（step-27）：同一個 train Run 的幾段快照權重等權平均，再以訓練資料流程（同取樣、增強與輸入，不更新權重）
-  重估 BatchNorm 統計量（score 與 Policy 盤面分開過主幹，同訓練），存成可直接 ``r2_04_decode`` 的模型 Run。
-  選用（step-23）：``levels``——只用這些等級（官方順序、至少 2 級）取樣與排序，例如中段專家 [A, 1D, 2D, 3D, 4D]；
+  選用：``merge_partitions``——目前只能是 ``[pilot]``，訓練與 BN 重估的資料加入這些分區。這種模型看過 Pilot，
+  Pilot 分數與診斷不適合作為留出評估；Calibration、Validation、Holdout 不可併入。
+  選用：``levels``——只用這些等級（官方順序、至少 2 級）取樣與排序，例如中段專家 [A, 1D, 2D, 3D, 4D]；
   分數 head 仍是單一純量，判級時對所有題目都算分數（軟性雙層由判級端合併）；Pilot 診斷照舊看全部十級。
 用法：
-    python -m src.t2_strength.r2_04_se bench --config configs/experiments/R2-04.yaml --run-dir exp/t2/runs/<id>
-    python -m src.t2_strength.r2_04_se smoke --config configs/experiments/R2-04.yaml --run-dir exp/t2/runs/<id>
-    python -m src.t2_strength.r2_04_se train --config configs/experiments/R2-04.yaml --run-dir exp/t2/runs/<id> [--resume]
+    python -m src.t2_strength.r2_04_se train --config <設定檔> --run-dir exp/t2/runs/<id> [--resume]
 """
 
 from __future__ import annotations
@@ -70,15 +58,12 @@ from __future__ import annotations
 import argparse
 import csv
 import functools
-import gc
 import hashlib
 import json
 import math
-import os
 import re
 import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 from typing import Any, Iterator, Sequence
@@ -96,7 +81,7 @@ from src.common.encoder import ResNetTrunk
 from src.common.event_store import utc_now
 from src.common.schema import LEVELS, RANK_TO_ID
 from src.common.sgf_parser import BOARD_SIZE, parse_sgf
-from src.common.trainer import EvalResult, Trainer, TrainingAnomaly, read_metrics, seed_everything
+from src.common.trainer import EvalResult, Trainer, read_metrics, seed_everything
 from src.t2_strength import r2_00_baseline as B
 from src.t2_strength.minimal_baseline import BaselineError, environment
 from src.t2_strength.r2_01_lgbm import partition_games
@@ -111,15 +96,15 @@ GIB = 1024 ** 3
 OPPONENT = {"b": "w", "w": "b"}
 STEP_RETRIES = 20                                   # 一步最多重建幾次（GroupSampler）
 DRAW_RETRIES = 200                                  # 每個位置最多重抽幾次
-# step-19：選用的輸入特徵（train.input_features），依 FEATURES 的順序接在 18 層之後；不設＝不加（與 step-18 之前逐位元相同）
+# 選用的輸入特徵（train.input_features），依 FEATURES 的順序接在 18 層之後；不設＝不加
 FEATURES = ("liberties", "move_number", "history4", "history1", "no_turn", "capture_size", "self_atari", "liberties_after",
             "sensibleness", "liberties8")
 LIBERTY_LEVELS = 3                                  # 棋塊氣數 1／2／≥3，我方、對方各 3 層
 MOVE_THRESHOLDS = (20, 50, 100, 150, 200, 250)      # 已下手數 ≥ 門檻的溫度計編碼
-TACTIC_LEVELS = 8                                   # step-93：AlphaGo 表的 1～7、≥8 one-hot
+TACTIC_LEVELS = 8                                   # AlphaGo 表的 1～7、≥8 one-hot
 TACTICS = ("capture_size", "self_atari", "liberties_after")
-SENSIBLE = "sensibleness"                           # step-101：1 層，與 TACTICS 同一次逐點計算
-# step-32 消融：history4／history1／no_turn 不增加通道，只把部分輸入層歸零（只留最近 4 步／只留當前盤面／拿掉輪到誰）
+SENSIBLE = "sensibleness"                           # 1 層，與 TACTICS 同一次逐點計算
+# 輸入遮罩：history4／history1／no_turn 不增加通道，只把部分輸入層歸零（只留最近 4 步／只留當前盤面／拿掉輪到誰）
 FEATURE_PLANES = {"liberties": 2 * LIBERTY_LEVELS, "move_number": len(MOVE_THRESHOLDS), "history4": 0, "history1": 0, "no_turn": 0,
                   **{f: TACTIC_LEVELS for f in TACTICS}, SENSIBLE: 1, "liberties8": TACTIC_LEVELS}
 
@@ -165,7 +150,7 @@ def liberty_planes(board: np.ndarray, me: int) -> np.ndarray:
 
 
 def liberty8_planes(board: np.ndarray) -> np.ndarray:
-    """step-101（AlphaGo 表的 Liberties）：回傳 ``(8, 19, 19)`` uint8，每顆棋子（黑白都算）所屬棋塊的氣數 one-hot：1～7、≥8；空點全 0。"""
+    """棋塊氣數特徵（AlphaGo 表的 Liberties）：回傳 ``(8, 19, 19)`` uint8，每顆棋子（黑白都算）所屬棋塊的氣數 one-hot：1～7、≥8；空點全 0。"""
     stone_libs = np.zeros((BOARD_SIZE, BOARD_SIZE), dtype=np.int64)
     empty_idx = np.flatnonzero(board == 0)
     for color in (1, -1):
@@ -198,7 +183,7 @@ _DIAGS = [[(y + dy) * BOARD_SIZE + x + dx for dy, dx in ((-1, -1), (-1, 1), (1, 
 
 
 def _own_eye(flat: list[int], p: int, me: int) -> bool:
-    """step-101：空點 p 是否為 ``me`` 的眼——上下左右（盤內）皆 ``me``，且斜角的對方子數：中央 ≤ 1、邊角（有斜角在盤外）0。"""
+    """空點 p 是否為 ``me`` 的眼——上下左右（盤內）皆 ``me``，且斜角的對方子數：中央 ≤ 1、邊角（有斜角在盤外）0。"""
     if any(flat[q] != me for q in _NBRS[p]):
         return False
     diags = _DIAGS[p]
@@ -223,7 +208,7 @@ def _blocks(flat: list[int], color: int) -> tuple[list[int], dict[int, int]]:
 
 
 def tactic_planes(board: np.ndarray, me: int, which: Sequence[str] = TACTICS) -> dict[str, np.ndarray]:
-    """step-93：輪到 ``me``（1＝黑、−1＝白）時，每個空點「假如 ``me`` 在此落子」的 AlphaGo 式特徵，各 ``(8, 19, 19)`` uint8：
+    """輪到 ``me``（1＝黑、−1＝白）時，每個空點「假如 ``me`` 在此落子」的 AlphaGo 式特徵，各 ``(8, 19, 19)`` uint8：
 
     * ``capture_size``：被提的對方子數（相鄰、只剩這一氣的對方棋塊，同一塊只算一次）。
     * ``liberties_after``：落子後所屬棋塊（此點＋相鄰的我方棋塊）的氣數，含提子後空出、與新棋塊相鄰的點。
@@ -231,7 +216,7 @@ def tactic_planes(board: np.ndarray, me: int, which: Sequence[str] = TACTICS) ->
 
     值 v ≥ 1 設第 min(v, 8) − 1 層；0 不設。自殺點（落子後無氣且未提子）三者皆 0；不判劫。
 
-    ``which`` 另可含 ``sensibleness``（step-101）：``(1, 19, 19)``，合法（同上：非自殺、不判劫）且不是自己的眼（``_own_eye``）的空點為 1。"""
+    ``which`` 另可含 ``sensibleness``：``(1, 19, 19)``，合法（同上：非自殺、不判劫）且不是自己的眼（``_own_eye``）的空點為 1。"""
     flat = board.ravel().tolist()
     empty = 0
     for i, v in enumerate(flat):
@@ -362,11 +347,11 @@ def move_identity(sgf_text: str) -> str:
     return hashlib.sha256(";".join(f"{c}{p}" for c, p in _MOVE_RE.findall(sgf_text)).encode()).hexdigest()
 
 
-_MOVE = re.compile(r";\s*[BW]\[")                    # step-31：一手棋（含 Pass）；只數手數，不必解析整局
+_MOVE = re.compile(r";\s*[BW]\[")                    # 一手棋（含 Pass）；只數手數，不必解析整局
 
 
 def excluded_players(spec: dict[str, Any] | None) -> set[str]:
-    """R2-08/step-10：另一份切分（核對 split_hash）指定分區的玩家。未設定時回傳空集合。"""
+    """另一份切分（核對 split_hash）指定分區的玩家。未設定時回傳空集合。"""
     if not spec:
         return set()
     split_dir = Path(spec["split_dir"])
@@ -385,7 +370,7 @@ def excluded_players(spec: dict[str, Any] | None) -> set[str]:
 
 
 def move_window(moves: list[int], window: dict[str, Any] | None) -> list[int]:
-    """step-30：``moves`` 是目標玩家的手數（1 起算的全局手數）；回傳訓練可以抽的手。``absolute`` 取手數在 first～last 的手；
+    """``moves`` 是目標玩家的手數（1 起算的全局手數）；回傳訓練可以抽的手。``absolute`` 取手數在 first～last 的手；
     ``relative`` 取目標手中間的比例 first～last（至少一手）。未設定時原樣回傳。"""
     if not window:
         return moves
@@ -421,8 +406,8 @@ class GroupDataset(torch.utils.data.Dataset):
         self.texts, self.colors, self.levels, self.positions = texts, list(colors), levels, positions
         self.policy_positions = policy_positions
         self.augment = augment                              # 每局隨機一種 D4 對稱（SE 論文附錄 A 的資料增強）
-        self.features = normalize_features(features)       # step-19：選用的輸入特徵層
-        self.window: dict[str, Any] | None = None           # step-30：訓練只從這些手抽盤面（None＝全部手）
+        self.features = normalize_features(features)       # 選用的輸入特徵層
+        self.window: dict[str, Any] | None = None           # 訓練只從這些手抽盤面（None＝全部手）
 
     def __len__(self) -> int:
         return len(self.texts)
@@ -453,7 +438,7 @@ class GroupDataset(torch.utils.data.Dataset):
         return int(self.levels[gi]), torch.from_numpy(sx), torch.from_numpy(px), torch.from_numpy(labels)
 
     def _multi(self, gis: tuple[int, ...], seed: int):
-        """比賽式取樣（step-07）：同一玩家的 K 盤，P 個分數盤面依序輪流分配（第 j 盤得 ``len(range(j, P, K))`` 手）；
+        """比賽式取樣：同一玩家的 K 盤，P 個分數盤面依序輪流分配（第 j 盤得 ``len(range(j, P, K))`` 手）；
         Policy 只取第一盤抽到的第一手。任一盤無法解析就整個樣本為 None（由 collate 剔除該組）。"""
         lv = {int(self.levels[g]) for g in gis}
         if len(lv) != 1:
@@ -498,7 +483,7 @@ class GroupSampler(torch.utils.data.Sampler):
                  distinct: bool = False):
         if len(pools) < 2 or any(len(p) == 0 or any(len(a) == 0 for a in p) for p in pools):
             raise R2SEError("至少兩個等級，每個等級都要有玩家，每位玩家都要有棋局")
-        self.m = len(pools)                                 # 等級數（step-23：可只用部分等級；預設官方十級）
+        self.m = len(pools)                                 # 等級數（可只用部分等級；預設官方十級）
         self.players = [list(p) for p in pools]
         self.flat = [np.concatenate(p) for p in pools]
         n = int(max(f.max() for f in self.flat)) + 1
@@ -512,9 +497,9 @@ class GroupSampler(torch.utils.data.Sampler):
         self.groups, self.steps, self.generator, self.by_player = groups, steps, generator, by_player
         if games_per_level < 1 or (games_per_level > 1 and not by_player):
             raise R2SEError("games_per_level 須為正整數；大於 1 時需要 by_player（同一玩家的多盤）")
-        # step-07 比賽式取樣：K＞1 時鍵為 ((第一盤, 其餘 K−1 盤), 種子)；K＝1 的抽取順序與鍵格式與 step-03 完全相同
+        # 多局取樣：K＞1 時鍵為 ((第一盤, 其餘 K−1 盤), 種子)；K＝1 的抽取順序與鍵格式不變
         self.games_per_level = games_per_level
-        # step-13 修正版：其餘 K−1 盤從同一個池（同一玩家、同一執色，見 load_pools）不放回抽，K 盤互不相同
+        # 同執色取樣：其餘 K−1 盤從同一個池（同一玩家、同一執色，見 load_pools）不放回抽，K 盤互不相同
         if distinct and (games_per_level < 2 or any(len(a) < games_per_level for p in pools for a in p)):
             raise R2SEError("distinct 需要 games_per_level ≥ 2，且每個池至少有 K 盤")
         self.distinct = distinct
@@ -584,7 +569,7 @@ def collate(items: list, *, positions: int, m: int = len(LEVELS)):
 
 
 def make_loader(ds: GroupDataset, sampler: GroupSampler, *, workers: int, device: torch.device):
-    """不保留 worker：每個 Epoch 建新 iterator，Resume 前後抽亂數的次數一致（同 R2-00 的處理）。"""
+    """不保留 worker：每個 Epoch 建新 iterator，Resume 前後抽亂數的次數一致（同 r2_00_baseline 的處理）。"""
     extra: dict[str, Any] = {"persistent_workers": False, "prefetch_factor": PREFETCH_FACTOR} if workers > 0 else {}
     return torch.utils.data.DataLoader(ds, batch_sampler=sampler, num_workers=workers,
                                        collate_fn=functools.partial(collate, positions=ds.positions, m=sampler.m),
@@ -594,8 +579,8 @@ def make_loader(ds: GroupDataset, sampler: GroupSampler, *, workers: int, device
 # --- 模型與損失 -------------------------------------------------------------
 
 class SENet(nn.Module):
-    """``n_out=1``：SE 的純量分數 head（排序損失）。``n_out=10``：R2-02 對照的十級分類 head（交叉熵）；``score()`` 回傳期望等級
-    （Σ_c c·softmax(z)_c，越大越強），所以單調性診斷與 ``r2_04_decode`` 的錨點判級可以照用。"""
+    """``n_out=1``：SE 的純量分數 head（排序損失）。``n_out=10``：十級分類對照的 head（交叉熵）；``score()`` 回傳期望等級
+    （Σ_c c·softmax(z)_c，越大越強），所以單調性診斷與 ``r2_04_decode.board_scores`` 可以照用。"""
 
     def __init__(self, channels: int, blocks: int, n_out: int = 1, in_channels: int = IN_CHANNELS):
         super().__init__()
@@ -641,7 +626,7 @@ OBJECTIVES = ("rank", "classify")
 
 
 def make_loss_fn(device: torch.device, precision: str, record: dict[str, float] | None = None, objective: str = "rank"):
-    """``rank``：L_rank＋L_policy（SE）。``classify``（R2-02 對照）：每個分數盤面對自己的等級做十類交叉熵＋L_policy；
+    """``rank``：L_rank＋L_policy（SE）。``classify``（十級分類對照）：每個分數盤面對自己的等級做十類交叉熵＋L_policy；
     組內第 m 個等級就是官方 ``LEVELS`` 的第 m 級（取樣依官方順序，collate 已檢查）。"""
     if objective not in OBJECTIVES:
         raise R2SEError(f"objective 只能是 {OBJECTIVES}")
@@ -671,8 +656,8 @@ class _Steps:
                  warmup: int = 0, limit: int | None = None, segment: int = 0, track: bool = False):
         self.loader, self.path, self.log_every, self.record, self.device = loader, path, log_every, record, device
         self.warmup, self.limit = warmup, limit
-        # bench 專用（step-11）：計時從取第一個量測批次之前開始，並逐步記（恢復時間, 取得批次時間, 盤面數）；
-        # 兩者之差是等資料的時間。訓練不開，路徑與 step-10 之前相同
+        # track＝True 時計時：從取第一個批次之前開始，逐步記（恢復時間, 取得批次時間, 盤面數），兩者之差是等資料的時間；
+        # 訓練時不啟用計時
         self.track = track
         self.marks: list[tuple[float, float, int]] = []
         self.t_end = 0.0
@@ -737,28 +722,6 @@ class _Steps:
         self.last_yielded = n
 
 
-WAIT_EPS = 0.002                                    # 取批次超過 2 ms 視為在等資料（批次已備妥時只要數十微秒）
-
-
-def steady_rate(marks: Sequence[tuple[float, float, int]], t_end: float, *, min_steps: int = 5) -> dict[str, Any]:
-    """由 ``_Steps(track=True)`` 的逐步紀錄算等資料的比例與穩定速度。
-    預取緩衝（worker 數 × ``PREFETCH_FACTOR`` 批）在暖身時可能裝滿，量測窗前段吃的是現成批次，整窗平均會高估。
-    第一次明顯等資料（取批次 > ``WAIT_EPS``）表示緩衝已排空，從那一步起算的才是穩定速度。從未等資料
-    （``steady_from_step`` 為 None）時有兩種可能：GPU 才是瓶頸，或緩衝在量測窗內沒排空；要對照同 worker 數的
-    ``loader_only``（取用端不等待，沒有這個偏差）判讀。"""
-    if not marks:
-        return {"data_wait_seconds": None, "data_wait_fraction": None, "steady_from_step": None,
-                "steady_states_per_second": None}
-    waits = [got - resume for resume, got, _ in marks]
-    span = t_end - marks[0][0]
-    first = next((i for i, w in enumerate(waits) if w > WAIT_EPS), None)
-    steady = None
-    if first is not None and len(marks) - first >= min_steps and t_end > marks[first][0]:
-        steady = round(sum(m[2] for m in marks[first:]) / (t_end - marks[first][0]), 1)
-    return {"data_wait_seconds": round(sum(waits), 3), "data_wait_fraction": round(sum(waits) / span, 4) if span > 0 else None,
-            "steady_from_step": first, "steady_states_per_second": steady}
-
-
 # --- 設定 -------------------------------------------------------------------
 
 RUN_KEYS = {"input": str, "split_dir": str, "data_kind": str, "train_partition": str, "diagnostic_partition": str,
@@ -767,13 +730,13 @@ SMOKE_KEYS = {"blocks": int, "channels": int, "groups": int, "max_steps": int, "
               "diagnostic_players_per_level": int, "diagnostic_games_per_player": int}
 TRAIN_KEYS = {"blocks": int, "channels": int, "groups": int, "segments": int, "steps_per_segment": int, "log_every": int,
               "diagnostic_players_per_level": int, "diagnostic_games_per_player": int}
-# step-05（SE 論文配方）：未設定時行為與 step-03 相同
+# SE 論文配方的選用參數。
 TRAIN_OPTIONAL = ("augment", "lr_halve_after_segment", "games_per_level", "objective", "k_sampling", "input_features", "levels", "move_window",
                   "min_moves", "exclude_players", "player_fraction", "merge_partitions")
-# step-13：K＞1 時其餘 K−1 盤怎麼抽。replacement＝step-07（玩家池不分執色、放回抽）；
+# K＞1 時其餘 K−1 盤怎麼抽。replacement＝（玩家池不分執色、放回抽）；
 # distinct_same_color＝池按（等級、玩家、執色）、只收至少 K 盤的池、K 盤不放回（比賽一題是同一玩家同一執色的不同盤）
 K_SAMPLINGS = ("replacement", "distinct_same_color")
-# step-11（H200 實測）：未設定時 bench 只量 end_to_end、用 run.workers、每級 1 盤（與 step-10 之前相同）
+# 設定檔 run.bench.modes 允許的值（讀設定時檢查；本程式庫只保留訓練）
 BENCH_MODES = ("end_to_end", "loader_only", "gpu_only")
 PREFETCH_FACTOR = 2                                 # DataLoader 每個 worker 預先備好的批數
 
@@ -858,7 +821,7 @@ def load_config(path: Path) -> dict[str, Any]:
         if not ok:
             raise R2SEError("run.train.move_window 必須是 {kind: absolute, first, last}（手數整數）或 {kind: relative, first, last}（0～1 的比例）")
     if train.get("objective", "rank") not in OBJECTIVES:
-        raise R2SEError(f"run.train.objective 只能是 {OBJECTIVES}（rank＝SE 排序損失；classify＝R2-02 十級分類對照）")
+        raise R2SEError(f"run.train.objective 只能是 {OBJECTIVES}（rank＝SE 排序損失；classify＝十級分類對照）")
     if "levels" in train:
         lv = train["levels"]
         if not isinstance(lv, list) or len(lv) < 2 or len(set(lv)) != len(lv) or not set(lv) <= set(LEVELS) \
@@ -915,19 +878,19 @@ def load_pools(run: dict[str, Any], *, by_color_min_games: int | None = None,
                ) -> tuple[dict[str, Any], GroupDataset, list[list[np.ndarray]], np.ndarray, list[dict[str, Any]]]:
     """Train 的全部棋局（依等級、再依玩家分池）、各局的手順身分編號，與 Pilot 的棋局（只供診斷）。
 
-    ``levels``（step-23）：只用這些等級（官方順序）；池的第 k 個是 ``levels[k]``，資料集回傳的等級也是這個序號，
+    ``levels``：只用這些等級（官方順序）；池的第 k 個是 ``levels[k]``，資料集回傳的等級也是這個序號，
     其他等級的棋局留在資料集裡但抽不到。
 
-    ``min_moves``（step-31）：總手數少於這個數的棋局不進池（留在資料集裡但抽不到）；``dropped`` 傳入時填各級剔除的局數。
+    ``min_moves``：總手數少於這個數的棋局不進池（留在資料集裡但抽不到）；``dropped`` 傳入時填各級剔除的局數。
 
-    ``exclude``（R2-08/step-10）：這些玩家的棋局不進池；``excluded`` 傳入時填實際排除的人數、局數與玩家清單雜湊。
+    ``exclude``：這些玩家的棋局不進池；``excluded`` 傳入時填實際排除的人數、局數與玩家清單雜湊。
 
-    ``player_fraction``（step-33）：每級依 ``{keep, seed}`` 的雜湊順序只留前 ``keep`` 比例的玩家（無條件進位，兩個執色一起留）；
-    ``part: rest``（step-35）改留其餘的玩家。
+    ``player_fraction``：每級依 ``{keep, seed}`` 的雜湊順序只留前 ``keep`` 比例的玩家（無條件進位，兩個執色一起留）；
+    ``part: rest``改留其餘的玩家。
 
-    ``merge_partitions``（step-34）：這些分區的棋局也進訓練池。
+    ``merge_partitions``：這些分區的棋局也進訓練池。
 
-    ``by_color_min_games``（step-13）：池改按（等級、玩家、執色），只留至少這麼多盤的池；``stats`` 傳入時填各級
+    ``by_color_min_games``：池改按（等級、玩家、執色），只留至少這麼多盤的池；``stats`` 傳入時填各級
     保留的池數與棋局數（被排除的棋局仍在資料集裡，只是抽不到）。"""
     split_manifest, games = partition_games(run["input"], Path(run["split_dir"]), run["data_kind"],
                                             (run["train_partition"], run["diagnostic_partition"]))
@@ -1052,231 +1015,6 @@ def _optimizer(model: nn.Module, run: dict[str, Any]) -> torch.optim.Optimizer:
                            weight_decay=float(run["weight_decay"]))
 
 
-def bench(args: argparse.Namespace) -> dict[str, Any]:
-    run = load_config(Path(args.config))
-    out_dir = Path(args.run_dir)
-    if out_dir.exists() and any(out_dir.iterdir()):
-        raise R2SEError(f"{out_dir} 已有內容；實測結果不覆寫，請換目錄")
-    device = B.resolve_device(args.device)
-    if device.type != "cuda":
-        raise R2SEError("顯存實測需要 CUDA")
-    b = run["bench"]
-    cands = parse_candidates(b["candidates"])
-    modes = b.get("modes", ["end_to_end"])
-    pipeline = bench_pipeline(run)
-    split_manifest, ds, pools, identity, _ = load_pools(run)
-    ds.augment = pipeline["augment"]
-    results, gpu_only, loader_only = [], [], []
-    for blocks, channels, groups in cands:
-        for mode, out in (("end_to_end", results), ("gpu_only", gpu_only)):
-            if mode not in modes:
-                continue
-            seed_info = seed_everything(run["seed"], deterministic=True)
-            gc.collect()
-            torch.cuda.empty_cache()
-            torch.cuda.reset_peak_memory_stats(device)
-            rec: dict[str, Any] = {"blocks": blocks, "channels": channels, "groups": groups, "oom": False, "seed": seed_info,
-                                   "states_per_step": groups * len(LEVELS) * (run["positions"] + run["policy_positions"])}
-            try:
-                if mode == "end_to_end":
-                    rec.update(_bench_one(run, ds, pools, identity, device, blocks, channels, groups, pipeline))
-                else:
-                    rec.update(_bench_gpu_only(run, device, blocks, channels, groups, pipeline))
-            except torch.cuda.OutOfMemoryError as exc:
-                rec.update(oom=True, error=str(exc).splitlines()[0])
-            except TrainingAnomaly as exc:
-                rec.update(anomaly=True, error=str(exc))
-            gc.collect()
-            torch.cuda.empty_cache()
-            rec["peak_reserved_gib"] = round(rec["peak_reserved_bytes"] / GIB, 3) if "peak_reserved_bytes" in rec else None
-            rec["fits_7gib"] = rec["peak_reserved_gib"] is not None and rec["peak_reserved_gib"] < 7.0
-            out.append(rec)
-    if "loader_only" in modes:
-        for groups in sorted({c[2] for c in cands}):
-            for w in b.get("workers", [run["workers"]]):
-                loader_only.append(loader_throughput(run, ds, pools, identity, groups=groups, workers=w,
-                                                     games_per_level=pipeline["games_per_level"], device=device))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    report = {"run_id": out_dir.name, "experiment_id": "R2-04", "kind": "vram_throughput_bench", "r2_04_version": R2_04_VERSION,
-              "candidates": results, "precision": run["precision"], "positions": run["positions"],
-              "warmup_steps": b["warmup"], "measured_steps": b["steps"], "workers": run["workers"],
-              "selection": "未做：只量測；模型規模另行決定",
-              "data_hash": split_manifest.get("data_hash"), "split_hash": split_manifest.get("split_hash"),
-              "environment": {**environment(), "device": str(device)}, "git_commit": B._git("rev-parse", "HEAD"),
-              "git_dirty": bool(B._git("status", "--porcelain")), "created_at": utc_now(), "paid_gpu_cost": 0}
-    if modes != ["end_to_end"] or b.get("match_train", False) or "workers" in b:
-        # step-11 的欄位只在用到新選項時出現：舊設定的 bench.json 與 step-10 之前相同
-        report.update(modes=modes, pipeline=pipeline, gpu_only=gpu_only, loader_only=loader_only,
-                      cpu_count=os.cpu_count(), cpu_affinity=len(os.sched_getaffinity(0)))
-    B._write_json(out_dir / "bench.json", report)
-    return report
-
-
-def bench_pipeline(run: dict[str, Any]) -> dict[str, Any]:
-    """bench 的取樣與損失：``match_train`` 時照 ``run.train``（每級 K 盤、資料增強、損失），否則為 step-10 之前的預設。"""
-    tr = run["train"] if run["bench"].get("match_train", False) else {}
-    return {"match_train": bool(tr), "games_per_level": int(tr.get("games_per_level", 1)),
-            "augment": bool(tr.get("augment", False)), "objective": tr.get("objective", "rank")}
-
-
-def _timed_fit(run, device, model, loader, objective: str) -> dict[str, Any]:
-    """與訓練同一個 Trainer 跑 warmup＋steps 步，量 warmup 之後的每秒盤面數與峰值顯存。"""
-    record: dict[str, float] = {}
-    b = run["bench"]
-    timed = _Steps(loader, None, log_every=10 ** 9, record=record, device=device, warmup=b["warmup"],
-                   limit=b["warmup"] + b["steps"], track=True)
-    with tempfile.TemporaryDirectory(prefix="r2_04_bench_") as tmp:
-        Trainer(model=model, optimizer=_optimizer(model, run), loss_fn=make_loss_fn(device, run["precision"], record, objective),
-                run_dir=tmp).fit(timed, epochs=1, resume=False)
-    return {**steady_rate(timed.marks, timed.t_end),
-            "states_per_second": round(timed.states / timed.seconds, 1) if timed.seconds else None,
-            "steps_per_second": round(timed.steps / timed.seconds, 3) if timed.seconds else None,
-            "measured_steps": timed.steps, "measured_seconds": round(timed.seconds, 2),
-            "peak_allocated_bytes": torch.cuda.max_memory_allocated(device),
-            "peak_reserved_bytes": torch.cuda.max_memory_reserved(device),
-            "params": int(sum(p.numel() for p in model.parameters())),
-            "last_loss": dict(record)}
-
-
-def _bench_one(run, ds, pools, identity, device, blocks, channels, groups, pipeline) -> dict[str, Any]:
-    model = SENet(channels, blocks, n_out=1 if pipeline["objective"] == "rank" else len(LEVELS)).to(device)
-    gen = torch.Generator().manual_seed(run["seed"])
-    steps = run["bench"]["warmup"] + run["bench"]["steps"]
-    loader = make_loader(ds, GroupSampler(pools, groups=groups, steps=steps, generator=gen,
-                                          by_player=run["sampling"] == "player", identity=identity,
-                                          games_per_level=pipeline["games_per_level"]),
-                         workers=run["workers"], device=device)
-    return {**_timed_fit(run, device, model, loader, pipeline["objective"]),
-            "workers": run["workers"], "prefetch_batches": run["workers"] * PREFETCH_FACTOR}
-
-
-class _Repeat:
-    """同一批合成張量重複 ``steps`` 次，介面同 DataLoader（``_Steps`` 逐批取 ``(sx, px, labels, 剔除組數)``）。"""
-
-    def __init__(self, batch: tuple, steps: int):
-        self.batch, self.steps = batch, steps
-
-    def __len__(self) -> int:
-        return self.steps
-
-    def __iter__(self):
-        for _ in range(self.steps):
-            yield self.batch
-
-
-def _bench_gpu_only(run, device, blocks, channels, groups, pipeline) -> dict[str, Any]:
-    """GPU 上預先放好與真實批次同形狀、同型別（uint8 盤面、int64 標籤）的合成輸入，不經 DataLoader：
-    量到的是這個規模的計算上限，與 end_to_end 的差距就是取樣跟不上的部分。"""
-    model = SENet(channels, blocks, n_out=1 if pipeline["objective"] == "rank" else len(LEVELS)).to(device)
-    gen = torch.Generator().manual_seed(run["seed"])
-    n = groups * len(LEVELS)
-    sx = torch.randint(0, 2, (groups, len(LEVELS), run["positions"], IN_CHANNELS, BOARD_SIZE, BOARD_SIZE),
-                       generator=gen, dtype=torch.uint8).to(device)
-    px = torch.randint(0, 2, (n * run["policy_positions"], IN_CHANNELS, BOARD_SIZE, BOARD_SIZE),
-                       generator=gen, dtype=torch.uint8).to(device)
-    labels = torch.randint(0, CELLS, (n * run["policy_positions"],), generator=gen, dtype=torch.int64).to(device)
-    loader = _Repeat((sx, px, labels, 0), run["bench"]["warmup"] + run["bench"]["steps"])
-    return {**_timed_fit(run, device, model, loader, pipeline["objective"]), "input": "synthetic_on_device"}
-
-
-def loader_throughput(run, ds, pools, identity, *, groups: int, workers: int, games_per_level: int,
-                      device: torch.device) -> dict[str, Any]:
-    """只跑 DataLoader（取樣、解析、重播、組批、pin memory），不碰模型：這個 worker 數下 CPU 每秒能供應多少盤面。"""
-    gen = torch.Generator().manual_seed(run["seed"])
-    warmup, steps = run["bench"]["warmup"], run["bench"]["steps"]
-    loader = make_loader(ds, GroupSampler(pools, groups=groups, steps=warmup + steps, generator=gen,
-                                          by_player=run["sampling"] == "player", identity=identity,
-                                          games_per_level=games_per_level),
-                         workers=workers, device=device)
-    # 計時從取第一個量測批次之前開始、取到最後一批就停；worker 的收尾在計時之外
-    it = iter(loader)
-    states, dropped, t_start = 0, 0, time.perf_counter()
-    for i in range(warmup + steps):
-        sx, px, _labels, d = next(it)
-        dropped += d
-        if i >= warmup and sx is not None:
-            states += sx.shape[0] * sx.shape[1] * sx.shape[2] + px.shape[0]
-        if i == warmup - 1:
-            t_start = time.perf_counter()
-    seconds = time.perf_counter() - t_start
-    del it
-    return {"groups": groups, "workers": workers, "games_per_level": games_per_level,
-            "measured_steps": steps, "measured_seconds": round(seconds, 2),
-            "states_per_second": round(states / seconds, 1) if seconds else None,
-            "steps_per_second": round(steps / seconds, 3) if seconds else None, "dropped_groups": dropped}
-
-
-def smoke(args: argparse.Namespace) -> dict[str, Any]:
-    t0 = time.perf_counter()
-    run = load_config(Path(args.config))
-    sm = run["smoke"]
-    run_dir = Path(args.run_dir)
-    if run_dir.exists() and any(run_dir.iterdir()):
-        raise R2SEError(f"{run_dir} 已有內容；新 Run 請換目錄")
-    device = B.resolve_device(args.device)
-    split_manifest, ds, pools, identity, diag_games = load_pools(run)
-    seed_info = seed_everything(run["seed"], deterministic=True)
-    run_dir.mkdir(parents=True, exist_ok=True)              # 已存在的空目錄可用（上面已擋下非空目錄）
-    # max_steps 放在最外層：tools/run.py clean 依此認出冒煙 Run（L2 且有 max_* 子集設定）
-    config = {**{k: v for k, v in run.items() if k not in ("bench", "train")}, "max_steps": sm["max_steps"],
-              "r2_04_version": R2_04_VERSION, "split_hash": split_manifest.get("split_hash")}
-    B._write_json(run_dir / "resolved_config.json", config)
-    B._write_json(run_dir / "environment.json", {**environment(), "device": str(device), "seed": seed_info})
-    B._write_json(run_dir / "run_manifest.json", {
-        "run_id": run_dir.name, "task": "R2", "experiment_id": "R2-04", "step": "step-01", "r2_04_version": R2_04_VERSION,
-        "purpose": "E04 第一步：SE 式管線的短時間訓練（冒煙）與單調性診斷；不是正式分數",
-        "evidence_level": "L2" if run["data_kind"] == "real" else "L1",
-        "registry": "not_written（冒煙，無正式評估）", "config_file": args.config, "config_sha256": file_sha256(Path(args.config)),
-        "git_commit": B._git("rev-parse", "HEAD"), "git_dirty": bool(B._git("status", "--porcelain")),
-        "data_hash": split_manifest.get("data_hash"), "split_hash": split_manifest.get("split_hash"), "seed": run["seed"],
-        "created_at": utc_now(), "stop_rule": f"固定 {sm['max_steps']} 步（1 個 Epoch）"})
-    model = SENet(sm["channels"], sm["blocks"]).to(device)
-    opt = _optimizer(model, run)
-    gen = torch.Generator().manual_seed(run["seed"])
-    record: dict[str, float] = {}
-    steps = _Steps(make_loader(ds, GroupSampler(pools, groups=sm["groups"], steps=sm["max_steps"], generator=gen,
-                                                by_player=run["sampling"] == "player", identity=identity),
-                               workers=run["workers"], device=device), run_dir / "progress.jsonl",
-                   log_every=sm["log_every"], record=record, device=device)
-    ckpt = CheckpointManager(run_dir / "models" / run_dir.name, model_id=run_dir.name, metric_name="se_smoke_none",
-                             metric_version="none")
-    if device.type == "cuda":
-        torch.cuda.reset_peak_memory_stats(device)
-    t_train = time.perf_counter()
-    fit = Trainer(model=model, optimizer=opt, loss_fn=make_loss_fn(device, run["precision"], record), run_dir=run_dir,
-                  checkpoint=ckpt, generators=[gen]).fit(steps, epochs=1, resume=False)
-    train_seconds = time.perf_counter() - t_train
-    t_diag = time.perf_counter()
-    sample = diagnostic_sample(diag_games, sm["diagnostic_players_per_level"], sm["diagnostic_games_per_player"],
-                               run["seed"])
-    mono = monotonicity(model, sample, device=device, precision=run["precision"])
-    k = max(1, min(50, len(steps.history) // 2))
-    first, last = steps.history[:k], steps.history[-k:]
-
-    def avg(rows: list[dict[str, float]], key: str) -> float | None:
-        vals = [r[key] for r in rows if key in r]
-        return float(np.mean(vals)) if vals else None
-
-    diag = {**mono, "sampling": run["sampling"],
-            "loss_first_vs_last": {"window_steps": k, "rank": [avg(first, "rank"), avg(last, "rank")],
-                                   "policy": [avg(first, "policy"), avg(last, "policy")]},
-            "reference": {"rank_loss_if_scores_equal": float(np.mean([np.log(i + 1) for i in range(1, len(LEVELS))])),
-                          "policy_loss_uniform": float(np.log(CELLS + 1))},
-            "note": "診斷用：Pilot 每級固定人數玩家、每人固定局數（玩家等權）；不是正式分數、不做選擇"}
-    B._write_json(run_dir / "diagnostics.json", diag)
-    B._write_json(run_dir / "resource_usage.json", {
-        "device": str(device), "wall_seconds_total": round(time.perf_counter() - t0, 2),
-        "train_seconds": round(train_seconds, 2), "diagnostic_seconds": round(time.perf_counter() - t_diag, 2),
-        "states_per_second": round(steps.states / steps.seconds, 1) if steps.seconds else None,
-        "steps": steps.steps, "dropped_groups": steps.dropped_groups,
-        "peak_gpu_memory_reserved_bytes": torch.cuda.max_memory_reserved(device) if device.type == "cuda" else None,
-        "workers": run["workers"], "paid_gpu_cost": 0})
-    result = {"run_id": run_dir.name, "fit": {"last_epoch": fit.last_epoch, "global_step": fit.global_step},
-              "diagnostics": diag, "evidence_level": "L2" if run["data_kind"] == "real" else "L1", "registry": "not_written"}
-    B._write_json(run_dir / "comparison.json", result)
-    return result
-
-
 SNAPSHOTS = "snapshots"
 
 
@@ -1320,7 +1058,7 @@ def _snapshotter(run_dir: Path, mdir: Path):
 
 
 def cli_overrides(args: argparse.Namespace) -> dict[str, int]:
-    """step-12：命令列覆寫 run.seed／run.workers（H200 多種子不必每個種子一份設定）。只回傳有給的鍵。"""
+    """命令列覆寫 run.seed／run.workers（H200 多種子不必每個種子一份設定）。只回傳有給的鍵。"""
     out = {k: v for k, v in (("seed", getattr(args, "seed", None)), ("workers", getattr(args, "workers", None)))
            if v is not None}
     if any(v < 0 for v in out.values()):
@@ -1329,7 +1067,7 @@ def cli_overrides(args: argparse.Namespace) -> dict[str, int]:
 
 
 def init_source(run_path: str, sha256: str, tr: dict[str, Any], split_manifest: dict[str, Any]) -> dict[str, str]:
-    """step-33：``--init-run`` 的 ``last.ckpt`` 當起點。SHA-256、切分與架構（區塊、通道、head、輸入）都要相同。"""
+    """``--init-run`` 的 ``last.ckpt`` 當起點。SHA-256、切分與架構（區塊、通道、head、輸入）都要相同。"""
     src = Path(run_path)
     path = src / "models" / src.name / "last.ckpt"
     try:
@@ -1401,11 +1139,11 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         B._write_json(run_dir / "resolved_config.json", config)
         B._write_json(run_dir / "environment.json", {**environment(), "device": str(device), "seed": seed_info})
         B._write_json(run_dir / "run_manifest.json", {
-            "run_id": run_dir.name, "task": "R2", "experiment_id": "R2-04", "step": "step-03", "subcommand": "train",
+            "run_id": run_dir.name, "task": "R2", "experiment_id": "R2-04", "subcommand": "train",
             "r2_04_version": R2_04_VERSION,
-            "purpose": "E04 第三步：SE 式模型的正式訓練（固定步數）；判級與正式分數由 r2_04_decode 另算",
+            "purpose": "SE 式模型的正式訓練（固定步數）；逐盤分數由 oofse_20261106/score.py 呼叫 r2_04_decode.board_scores 計算",
             "evidence_level": "L2" if run["data_kind"] == "real" else "L1",
-            "registry": "not_written（訓練 Run；正式分數在判級 Run）", "config_file": args.config,
+            "registry": "not_written（訓練 Run）", "config_file": args.config,
             "config_sha256": file_sha256(cfg_path), "git_commit": B._git("rev-parse", "HEAD"),
             "git_dirty": bool(B._git("status", "--porcelain")), "data_hash": split_manifest.get("data_hash"),
             "split_hash": split_manifest.get("split_hash"), "seed": run["seed"], "created_at": utc_now(),
@@ -1482,134 +1220,22 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-# --- step-27：晚期快照權重平均 ---------------------------------------------
-
-def average(args: argparse.Namespace) -> dict[str, Any]:
-    """來源 train Run 的指定段快照：核對 SHA-256 與設定 → 權重等權平均 → BatchNorm 重估 → 存成新的模型 Run。"""
-    t0 = time.perf_counter()
-    cfg_path = Path(args.config)
-    run = load_config(cfg_path)
-    tr = run["train"]
-    src = Path(args.source_run)
-    try:
-        src_man = json.loads((src / "run_manifest.json").read_text(encoding="utf-8"))
-        src_cfg = json.loads((src / "resolved_config.json").read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise R2SEError(f"讀不到來源 train Run 的紀錄 {src}：{exc}") from exc
-    if src_man.get("subcommand") != "train" or src_man.get("config_sha256") != file_sha256(cfg_path):
-        raise R2SEError("來源必須是用同一份設定檔訓練的 train Run（subcommand 或 config_sha256 不符）")
-    segs = sorted(set(args.segments))
-    if not segs or len(segs) != len(args.segments) or args.bn_steps < 0:
-        raise R2SEError("--segments 必須是不重複的段號清單、--bn-steps 不可為負")
-    p = src / "snapshots.jsonl"
-    lines = p.read_text(encoding="utf-8").splitlines(keepends=True) if p.is_file() else []
-    log = {r["segment"]: r for r in map(json.loads, (x for x in lines if x.endswith("\n")))}   # 唯讀：殘行略過、不截
-    states = []
-    for s in segs:
-        r = log.get(s)
-        path = src / SNAPSHOTS / f"seg{s:03d}.ckpt"
-        if r is None or r.get("path") != f"{SNAPSHOTS}/{path.name}" or not path.is_file() or file_sha256(path) != r["sha256"]:
-            raise R2SEError(f"第 {s} 段的快照不存在或 SHA-256 與 snapshots.jsonl 不符")
-        states.append(torch.load(path, map_location="cpu", weights_only=True))
-    run_dir = Path(args.run_dir)
-    if run_dir.exists() and any(run_dir.iterdir()):
-        raise R2SEError(f"{run_dir} 已有內容；結果不覆寫，請換目錄")
-    avg_state = {}
-    for k, v in states[0]["model"].items():
-        if torch.is_floating_point(v):
-            avg_state[k] = torch.stack([s["model"][k].float() for s in states]).mean(0).to(v.dtype)
-        else:
-            avg_state[k] = states[-1]["model"][k].clone()          # num_batches_tracked 等整數緩衝區取最後一段
-    device = B.resolve_device(args.device)
-    features = normalize_features(tr.get("input_features"))
-    objective = tr.get("objective", "rank")
-    model = SENet(tr["channels"], tr["blocks"], n_out=1 if objective == "rank" else len(LEVELS),
-                  in_channels=input_channels(features)).to(device)
-    model.load_state_dict(avg_state)
-    bns = [m for m in model.modules() if isinstance(m, nn.modules.batchnorm._BatchNorm)]
-    seed_info = seed_everything(args.seed, deterministic=True)
-    steps_done = 0
-    if args.bn_steps:
-        distinct = tr.get("k_sampling") == "distinct_same_color"
-        split_manifest, ds, pools, identity, _ = load_pools(run, by_color_min_games=tr["games_per_level"] if distinct else None,
-                                                            levels=tr.get("levels"), min_moves=tr.get("min_moves"),
-                                                            exclude=excluded_players(tr.get("exclude_players")),
-                                                            player_fraction=tr.get("player_fraction"),
-                                                            merge_partitions=tr.get("merge_partitions"))
-        if split_manifest.get("split_hash") != src_cfg.get("split_hash"):     # 同 --resume：只用來源 Run 的訓練切分
-            raise R2SEError("BatchNorm 重估的切分與來源 Run 不同（split_hash 不符）")
-        ds.augment, ds.features, ds.window = bool(tr.get("augment", False)), features, tr.get("move_window")
-        sampler = GroupSampler(pools, groups=tr["groups"], steps=args.bn_steps, generator=torch.Generator().manual_seed(args.seed),
-                               by_player=run["sampling"] == "player", identity=identity,
-                               games_per_level=tr.get("games_per_level", 1), distinct=distinct)
-        momenta = [m.momentum for m in bns]
-        for m in bns:
-            m.reset_running_stats()
-            m.momentum = None                                   # 累積平均：每批等權
-        model.train()
-        with torch.no_grad():
-            for sx, px, _, _ in make_loader(ds, sampler, device=device,
-                                            workers=run["workers"] if args.workers is None else args.workers):
-                if sx is None:
-                    continue
-                with B.autocast(device, run["precision"]):
-                    model(sx.to(device, non_blocking=True).flatten(0, 2).float(), px.to(device, non_blocking=True).float())
-                steps_done += 1
-        if steps_done != args.bn_steps:     # 同 train：整批取樣失敗被略過就停下，不存統計量不足（甚至歸零）的模型
-            raise R2SEError(f"BatchNorm 重估只有 {steps_done}／{args.bn_steps} 步成功（整批取樣失敗被略過）：不存模型")
-        for m, mo in zip(bns, momenta):
-            m.momentum = mo
-    model.eval()
-    run_dir.mkdir(parents=True, exist_ok=True)
-    mdir = run_dir / "models" / run_dir.name
-    ckpt = CheckpointManager(mdir, model_id=run_dir.name, metric_name="se_train_none", metric_version="none")
-    last = states[-1]
-    averaged = {"source_run": str(src), "segments": segs, "snapshot_sha256": [log[s]["sha256"] for s in segs],
-                "bn_steps": args.bn_steps, "bn_steps_done": steps_done, "seed": args.seed}
-    rec = ckpt.save_last(model=model, epoch=int(last.get("epoch") or 0), step=int(last.get("step") or 0), extra={"averaged": averaged})
-    B._write_json(run_dir / "resolved_config.json", {**src_cfg, "averaged_from": averaged})
-    B._write_json(run_dir / "run_manifest.json", {
-        "run_id": run_dir.name, "task": "R2", "experiment_id": "R2-04", "step": "step-27", "subcommand": "average",
-        "r2_04_version": R2_04_VERSION, "purpose": "晚期快照權重平均＋BatchNorm 重估；判級與正式分數由 r2_04_decode 另算",
-        "evidence_level": "L2" if run["data_kind"] == "real" else "L1", "registry": "not_written", "averaged_from": averaged,
-        "last_sha256": rec.get("sha256"), "config_file": args.config, "config_sha256": file_sha256(cfg_path),
-        "git_commit": B._git("rev-parse", "HEAD"), "git_dirty": bool(B._git("status", "--porcelain")),
-        "split_hash": src_cfg.get("split_hash"), "seed": seed_info, "created_at": utc_now()})
-    B._write_json(run_dir / "environment.json", {**environment(), "device": str(device)})
-    B._write_json(run_dir / "resource_usage.json", {"device": str(device), "wall_seconds_total": round(time.perf_counter() - t0, 2),
-                                                    "paid_gpu_cost": 0})
-    out = {"run_id": run_dir.name, "averaged_from": averaged, "last_sha256": rec.get("sha256"), "registry": "not_written"}
-    B._write_json(run_dir / "comparison.json", out)
-    return out
-
-
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="R2-04：SE 式逐盤面棋力分數（實測、冒煙、正式訓練）")
-    ap.add_argument("cmd", choices=("bench", "smoke", "train", "average"))
+    ap = argparse.ArgumentParser(description="SE 式逐盤面棋力分數模型的訓練")
+    ap.add_argument("cmd", choices=("train",))
     ap.add_argument("--config", required=True)
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--resume", action="store_true", help="train：接續中斷的同一個 Run")
     ap.add_argument("--seed", type=int, help="train：覆寫 run.seed（寫進 resolved_config／run_manifest 的 cli_overrides）")
     ap.add_argument("--workers", type=int, help="train：覆寫 run.workers（只影響速度）")
-    ap.add_argument("--init-run", help="train：只載這個 Run 的 last.ckpt 權重當起點（step-33）")
+    ap.add_argument("--init-run", help="train：只載這個 Run 的 last.ckpt 權重當起點")
     ap.add_argument("--init-sha256", help="train：--init-run 的 last.ckpt 應有的 SHA-256")
-    ap.add_argument("--source-run", help="average：來源 train Run")
-    ap.add_argument("--segments", type=int, nargs="+", help="average：要平均的段號")
-    ap.add_argument("--bn-steps", type=int, default=200, help="average：重估 BatchNorm 的取樣步數（0＝不重估）")
     args = ap.parse_args(argv)
-    if args.resume and args.cmd != "train":
-        ap.error("--resume 只用於 train")
-    if bool(args.init_run) != bool(args.init_sha256) or (args.init_run and (args.cmd != "train" or args.resume)):
+    if bool(args.init_run) != bool(args.init_sha256) or (args.init_run and args.resume):
         ap.error("--init-run 與 --init-sha256 要一起給，只用於新的 train Run（--resume 沿用原 Run 的紀錄）")
-    if args.cmd == "average":
-        if not args.source_run or not args.segments:
-            ap.error("average 需要 --source-run 與 --segments")
-        args.seed = 0 if args.seed is None else args.seed
-    elif args.cmd != "train" and (args.seed is not None or args.workers is not None):
-        ap.error("--seed／--workers 只用於 train")
     try:
-        result = {"bench": bench, "smoke": smoke, "train": train, "average": average}[args.cmd](args)
+        result = train(args)
     except (R2SEError, B.R2BaselineError, BaselineError, AuditInputError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

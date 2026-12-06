@@ -1,5 +1,5 @@
-"""R2-04/step-193（事前登錄見 activity）：SET-SE token（筆電）。每局 OOF SE（step-19 的 SE_A／SE_B s1）的 se_mean、se_std，依打分模型分別以該模型在 Train 的分數平均／標準差標準化
-（A、B 兩模型分數尺度不同：平均 −16.76 vs +2.71），缺值（Train b3 第 3 批、或任何未打分局）補 0 並設旗標 1 → 接在 50 維後（53 維）。
+"""SET-SE token（筆電）。每局 OOF SE（SE_A／SE_B s1）的 se_mean、se_std，依打分模型分別以該模型在 Train 的分數平均／標準差標準化
+（A、B 兩模型分數尺度不同），缺值（Train b3 第 3 批、或任何未打分局）補 0 並設旗標 1 → 接在 50 維後（53 維）。
 輸出 train_tokens_se.npz（只含 Train，可上 H200）與 eval_tokens_se.npz（只留筆電）。用法：python exp/t2/analysis/se_20261114/se_tokens.py"""
 import importlib.util, sys
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""R2-04/step-194 前置（筆電；只含 Train）：b3 Train 棋局清單＋A／B 分半（同 oofse_20261106/score.py::train_half：每級依 sha256(20261106|player_id) 排序前 ceil(n/2)＝A）→ games.parquet。"""
+"""建立 b3 Train 棋局清單與 A／B 分半（筆電）（同 oofse_20261106/score.py::train_half：每級依 sha256(20261106|player_id) 排序前 ceil(n/2)＝A）→ games.parquet。"""
 import hashlib, math, sys
 from pathlib import Path
 import pandas as pd

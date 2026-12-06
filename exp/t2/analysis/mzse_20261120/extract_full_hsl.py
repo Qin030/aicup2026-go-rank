@@ -1,5 +1,5 @@
-"""step-324 修訂十二：擴大資料的 HumanSL 整局統計 20 欄（＝token 第 29～48 欄：自己 9 profile、對手 9 profile 的實際落子
-平均 log 機率、log n_own、log n_opp）。b3 的 174,180 局沿用 iso_traj_T 既有 C++ 值；其餘局以 HumanSL PyTorch（hslpt.positions／policies 同法：同 C++ makeBasicRankProfile、
+"""抽取擴大資料的 HumanSL 整局統計 20 欄（＝token 第 29～48 欄：自己 9 profile、對手 9 profile 的實際落子
+平均 log 機率、log n_own、log n_opp）。b3 的 174,180 局沿用 iso_traj_T 既有 C++ 值；其餘局以 HumanSL PyTorch（hslpt.positions 的盤面特徵：同 C++ makeBasicRankProfile、
 有子點不合法、下限 log 1e-6、日本規則、貼目一律 6.5〔同既有 token〕）計算全部落子；另重算 1,000 局重疊局核對。
 子指令：run --shard k/K [--workers 12]（H200；CPU 多程序特徵化＋GPU 9 profile；每 5,000 局寫一塊 full/hsl/part_<k>_<i>.npz，可中斷重跑）｜assemble（→ full/hsl_full.npz）。
 用法（H200 repo 根目錄）：python exp/t2/analysis/mzse_20261120/extract_full_hsl.py run --shard 0/2"""
@@ -74,7 +74,7 @@ def lp_batch(model, metas_rows, packs, dev, B=int(os.environ.get("R2_HSL_B", "40
     return {packs[j][0]: np.array([np.bincount(seg, weights=lp[mi], minlength=len(packs))[j] / cnt[j] for mi in range(NP)]) for j in range(len(packs))}
 
 
-class _Pad(torch.nn.Module):                                                           # R2_HSL_COMPILE＝1（11/22 ACT 見 activity）：torch.compile＋固定批量（不足補零、輸出只取前 n 列），避免每個新批量重新編譯
+class _Pad(torch.nn.Module):                                                           # R2_HSL_COMPILE＝1：torch.compile＋固定批量（不足補零、輸出只取前 n 列），避免每個新批量重新編譯
     def __init__(self, m, B):
         super().__init__(); self.m, self.B, self.c = m, B, torch.compile(m)
 

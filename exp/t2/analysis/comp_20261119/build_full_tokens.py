@@ -1,5 +1,5 @@
-"""R2-11/step-301（事前登錄 ACT-c17c4bcefdcc4848）部署準備：全 Train token train_tokens_se_ooep_ALL.npz（92 欄＝train_tokens_se_ooep 65＋T 23＋R 4，欄序同 iso_comb_RT）。
-T＝traj_20261119/iso_traj_T 的 X0 第 65～87 欄（已驗證五折相同、與標籤無關）；R＝oo_20261116/train_tokens_se_ooepR 的第 65～68 欄（已驗證＝隔離 R）。其餘欄位（y、player、color、E…）照抄 train_tokens_se_ooep。
+"""組裝全 Train token train_tokens_se_ooep_ALL.npz（92 欄：第 0～64 欄＝train_tokens_se_ooep、65～87 欄＝T、88～91 欄＝R）。
+T＝traj_20261119/iso_traj_T 的 X0 第 65～87 欄；R＝oo_20261116/train_tokens_se_ooepR 的第 65～68 欄。其餘欄位（y、player、color、E…）照抄 train_tokens_se_ooep。
 用法（H200，exp/t2/analysis 目錄下）：python comp_20261119/build_full_tokens.py"""
 import os
 import numpy as np
