@@ -285,10 +285,12 @@ done; done                                                     # → traj_202611
 (cd exp/t2/analysis/oppset_20261114 && python ../traj_20261119/gate295.py tokens)   # → traj_20261119/iso_traj_T.npz
 for s in 0/2 1/2; do python exp/t2/analysis/mzse_20261120/extract_full_traj.py run --shard $s --katago-dir /mnt/aicup/katago --threads 64; done
 python exp/t2/analysis/mzse_20261120/extract_full_traj.py assemble   # → /mnt/aicup/mzse/full/traj_full.npz（H200）
-for s in 0/2 1/2; do python exp/t2/analysis/mzse_20261120/extract_full_hsl.py run --shard $s; done
+export OMP_NUM_THREADS=1 R2_HSL_P9=1 R2_HSL_COMPILE=1                   # 實際補算的設定：只算 9 個段位設定、以 torch.compile 編譯網路
+U=$(env | grep '^TRITON' | cut -d= -f1 | sed 's/^/-u /' | tr '\n' ' ')   # 容器預設的 TRITON_* 變數指向 CUDA 13.2，Triton 3.2 不支援，編譯前先取消
+for s in 0/2 1/2; do env $U python exp/t2/analysis/mzse_20261120/extract_full_hsl.py run --shard $s; done
 python exp/t2/analysis/mzse_20261120/extract_full_hsl.py assemble    # → /mnt/aicup/mzse/full/hsl_full.npz（H200）
 ```
-`extract_full_hsl.py assemble` 另讀 `/mnt/aicup/mzse/full/s12_b12.npz`（定義見 5.10）。
+`run` 必須設定 `R2_HSL_P9=1`，才只算 9 個段位設定；未設定時會改算完整 12 個段位設定，並另外抽取 HumanSL 主幹表徵。`assemble` 依分塊檔內的 `p9only` 標記選擇路徑：有 P9 分塊時只輸出後續需要的 20 欄並結束；全部分塊都沒有此標記時，會走完整路徑，另讀 `/mnt/aicup/mzse/full/s12_b12.npz`（定義見 5.10）與 `hslpt_20261107/emb_train_*.npz`（未收錄）。上面的 P9 流程不需要這兩個檔。`R2_HSL_COMPILE=1` 只為加速，數值與未編譯版幾乎相同（抽查 40 盤，雙方 9 個段位設定的平均 log 機率逐欄相關最低 0.99999、最大差約 0.003）；實際補算中，啟用編譯前已完成的 9 個分塊是未編譯版算的。
 
 ### 5.7 Train 側的題目（分支一的題目層分類器用）
 
