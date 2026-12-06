@@ -38,7 +38,7 @@ sha256sum out/submission_rank.csv   # 75a32f0c11feed57b7c58c449897e6b1d0fde66d72
 這三個檔本身的完整產生流程見第 5 節。
 
 > 這是研究過程留下的程式，不是整理過的套件。本程式庫只收錄重建最後一次上傳檔需要的程式；研究過程中其他實驗的程式不收錄，
-> 收錄的腳本裡沒有被這些步驟用到的函式與子指令也已刪除（部分腳本仍保留沒用到的命令列選項）。
+> 收錄的腳本裡沒有被這些步驟用到的函式與子指令也已刪除（部分腳本仍保留沒用到的命令列選項；`oppset_20261114/oppset_lib.py`、`train_oof.py` 與 `mzse_20261120/p16x_sources.py` 也保留了研究時比較過、本 README 的指令不會用到的模型變體，例如其他池化方式與分類頭）。
 > 每支腳本開頭的中文說明寫了用途、輸入、輸出與用法。設定檔名、目錄名與程式寫出的紀錄中仍有我們內部的實驗編號（例如 `R2-04`、`R2-11`、`RUN-…`、`*_20261120` 這類日期目錄），只是名稱，不影響執行。
 > 若腳本檔頭與本 README 的指令不一致，以本 README 為準。
 > 本程式庫不附官方資料、KataGo 預訓練網路、我們訓練出的模型權重，以及評估集（Calibration／Validation）的答案與 Holdout。KataGo 網路與官方資料的取得方式分別見第 3、4 節；
@@ -132,9 +132,9 @@ cp ../third_party/strength-estimator/r2_go_*.cfg cfg/
 
 | 資料 | 位置 |
 |---|---|
-| 官方訓練集 v1.0（[AILAB-NDHU/aicup2026-go-dataset](https://github.com/AILAB-NDHU/aicup2026-go-dataset)） | `training/` |
-| 官方訓練集 v1.1（只多 `HD[n]` 讓子欄位） | `training_v1.1/` |
-| 官方棋力預測測試集（Public＋Private CSV） | `data/raw/rank_prediction_tests_20261030/` |
+| 官方訓練集 v1.0：[AILAB-NDHU/aicup2026-go-dataset](https://github.com/AILAB-NDHU/aicup2026-go-dataset) Release `v1.0` 的 `aicup2026_go_training.tar.xz`（SHA-256 `959ebc602b9638d6…`） | `training/` |
+| 官方訓練集 v1.1：同一處 Release `v1.1` 的 `aicup2026_go_training_v1.1.tar.xz`（SHA-256 `e0880a3e8723f776…`；只多 `HD[n]` 讓子欄位） | `training_v1.1/` |
+| 官方棋力預測測試集：主辦單位提供的 `aicup2026_rank_prediction_tests_20261030.zip`（SHA-256 `8e1020d5e2b86dae…`；Public＋Private CSV） | `data/raw/rank_prediction_tests_20261030/` |
 
 切分與題目綁定 v1.0 的雜湊；HD 欄由 v1.1 依列對應補上。
 
@@ -190,10 +190,6 @@ H200 上的程式讀 `/mnt/aicup/test_20261104/q/` 與 `/mnt/aicup/mzo/test_q/`�
 for b in 1 2 3; do for side in own opponent; do
   python exp/t2/analysis/hsl_train_20261104/extract.py $side $b
 done; done                                                     # → hsl_train_20261104/{own,own2,own3,opponent,opponent2,opponent3}/games.parquet
-# 另 3 種段位設定（2k、2d、4d），只抽第 1、2 批，與上面合成 12 種段位設定（H200）
-for b in 1 2; do for side in own opponent; do
-  python exp/t2/analysis/hsl_train_20261104/extract.py $side $b --config configs/experiments/R2-11-extract-all-p3.yaml --tag p3
-done; done
 python exp/t2/analysis/hslse_20261114/make_games.py            # → hslse_20261114/games.parquet（174,180 盤 Train 棋局，含 A／B 半邊；檔名與下文中的「b3」即指這組棋局）
 python exp/t2/analysis/mzse_20261120/mzse.py prepx_table        # → /mnt/aicup/mzse/full/games_full.parquet（擴大資料 81.9 萬盤）；另複製一份到 exp/t2/mzse_full_local/
 for part in train calibration validation test; do for side in own opponent; do
@@ -259,8 +255,6 @@ for f in 0 1 2 3 4; do
   python exp/t2/analysis/pid_20261111/train3.py --tag EFtac$f --feats moves2.npz --feats3 moves3.npz --m-warm 3 --select closed_top1 --exclude-fold $f
 done
 python exp/t2/analysis/iso_20261115/iso_tokens.py              # → iso_20261115/iso_tokens.npz（五折隔離 token）
-python exp/t2/analysis/tactic_20261115/tactic.py train exp/t2/analysis/tactic_20261115/train_keys.npz   # → tac_train.npy（H200）
-python exp/t2/analysis/tactic_20261115/tactic.py eval          # → tac_eval.npz
 python exp/t2/analysis/tactic_20261115/build_tokens.py         # → iso_tokens_se.npz（隔離 token＋SE 3 欄）
 python exp/t2/analysis/oo_20261116/oo_tokens.py                # → iso_tokens_se_oo.npz
 python exp/t2/analysis/oo_20261116/oo_ext.py                   # → iso_tokens_se_oott.npz 等
@@ -290,7 +284,7 @@ U=$(env | grep '^TRITON' | cut -d= -f1 | sed 's/^/-u /' | tr '\n' ' ')   # 容�
 for s in 0/2 1/2; do env $U python exp/t2/analysis/mzse_20261120/extract_full_hsl.py run --shard $s; done
 python exp/t2/analysis/mzse_20261120/extract_full_hsl.py assemble    # → /mnt/aicup/mzse/full/hsl_full.npz（H200）
 ```
-`run` 必須設定 `R2_HSL_P9=1`，才只算 9 個段位設定；未設定時會改算完整 12 個段位設定，並另外抽取 HumanSL 主幹表徵。`assemble` 依分塊檔內的 `p9only` 標記選擇路徑：有 P9 分塊時只輸出後續需要的 20 欄並結束；全部分塊都沒有此標記時，會走完整路徑，另讀 `/mnt/aicup/mzse/full/s12_b12.npz`（定義見 5.10）與 `hslpt_20261107/emb_train_*.npz`（未收錄）。上面的 P9 流程不需要這兩個檔。`R2_HSL_COMPILE=1` 只為加速，數值與未編譯版幾乎相同（抽查 40 盤，雙方 9 個段位設定的平均 log 機率逐欄相關最低 0.99999、最大差約 0.003）；實際補算中，啟用編譯前已完成的 9 個分塊是未編譯版算的。
+`run` 必須設定 `R2_HSL_P9=1`，才只算 9 個段位設定；未設定時會改算完整 12 個段位設定，並另外抽取 HumanSL 主幹表徵。`assemble` 依分塊檔內的 `p9only` 標記選擇路徑：有 P9 分塊時只輸出後續需要的 20 欄並結束；全部分塊都沒有此標記時，會走完整路徑，另讀 `/mnt/aicup/mzse/full/s12_b12.npz` 與 `hslpt_20261107/emb_train_*.npz`（兩者都未收錄）。上面的 P9 流程不需要這兩個檔。`R2_HSL_COMPILE=1` 只為加速，數值與未編譯版幾乎相同（抽查 40 盤，雙方 9 個段位設定的平均 log 機率逐欄相關最低 0.99999、最大差約 0.003）；實際補算中，啟用編譯前已完成的 9 個分塊是未編譯版算的。
 
 ### 5.7 Train 側的題目（分支一的題目層分類器用）
 
@@ -392,7 +386,6 @@ python exp/t2/analysis/mzse_20261120/make_blend_sub.py topq <qhead_deploy5h_dep_
 | `/mnt/aicup/mzse/ret_b3.npy` | `oo_20261116/iso_ef_oo3.npz` 中每盤取自己所屬折 `X{fold}` 的第 0～21、53～64 欄（34 欄）；折號 −1 的 845 盤全填 0（已核對） |
 | `/mnt/aicup/mzse/eval/ret_eval.npy` | `eval_tokens_se_ooep_ALL.npz` 的 `Xc`、`Xv`、`Xt` 依序串接後的第 0～21、53～64 欄（已核對） |
 | `/mnt/aicup/mzse/eval/hsl_eval.npy`、`traj_eval.npy` | 同上串接後的第 29～48 欄、第 65～87 欄（已核對） |
-| `/mnt/aicup/mzse/full/s12_b12.npz` | 第 1、2 批 Train 棋局的 HumanSL 統計。鍵：`source`、`row`、`S12`（每盤 26 欄）＝目標方 12 種段位設定的平均 log 機率、對手方 12 種、ln(max(目標方手數, 1))、ln(max(對手方手數, 1))。12 種的順序為 15k、10k、7k、5k、3k、2k、1k、1d、2d、3d、4d、5d（與 `extract_full_hsl.py` 的 `PROF` 相同），由 5.2 的 C++ 抽取（9 種）與 `--tag p3`（2k、2d、4d）合併 |
 | `oo_20261116/train_tokens_se_ooepR.npz` | 鍵 `X`：`train_tokens_se_ooep.npz` 的 `X`（65 欄）後接 4 欄＝69 欄。4 欄是 `kwr_train.parquet` 的 `r_win`、`r_lead`、`r_last` 以 Train 有效局的平均與標準差標準化、缺值補 0，再加缺值旗標（`kwr_20261117/tokens.py` 的 `block`） |
 | `oo_20261116/eval_tokens_se_ooepR.npz` | 鍵 `Xc`、`Xv`、`Xt`：`eval_tokens_se_ooep.npz` 的同名陣列後接 `r_tokens_eval.npz` 的 `Rc`、`Rv`、`Rt`（4 欄，同上的標準化） |
 
@@ -434,7 +427,7 @@ python tools/ensemble_submit.py ensemble --task R2 --decode expected_score \
 ## 7. 已知限制
 
 - 腳本中有寫死的路徑與我們機器的分工（見第 4 節），在其他環境需要替換。
-- GPU 訓練有非確定性（例如 `index_add` 反向），重訓的分數會有約 ±0.001～0.002 的差異；題目層分類器以 5 個種子平均降低這個雜訊。
+- GPU 訓練有非確定性（例如 `index_add` 反向），MiniZero 的設定檔也使用 `program_auto_seed=true`（每次訓練由程式自動選亂數種子），重訓的分數會有約 ±0.001～0.002 的差異；題目層分類器以 5 個種子平均降低這個雜訊。
 - Validation／Calibration 的答案與 Holdout 沒有附上，可由第 5.1 節的指令從官方訓練集重建；我們訓練出的模型權重也沒有附上，需依第 5 節重新訓練（結果會有第 2 點所說的小幅差異）。
 - 第 5.10 節的中間檔當時以一行指令產生，沒有獨立腳本，表中寫了定義。
 - 標「H200」的步驟（KataGo 抽取、MiniZero 與編碼器訓練）需要 GPU 伺服器；分支一題目層分類器的訓練與評估端推論也在 H200 上執行，我們無法在筆電重跑驗證，只確認了程式內容與當時執行的版本相同（見第 5.9 節末段）。整理本程式庫時，這些程式只刪掉沒有執行到的函式、常數與 import，並改寫註解、命令列說明與錯誤訊息的文字；保留的程式碼以語法樹比對確認與當時相同。
